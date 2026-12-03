@@ -1,0 +1,868 @@
+"""Main window and application controller."""
+from __future__ import annotations
+
+import os
+import sys
+import threading
+import time
+from collections import Counter
+from datetime import date
+
+from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPropertyAnimation, QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QFont, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
+                               QMenu, QPushButton, QSplashScreen, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+
+from . import logic, runtime, theme, updater
+from .db import Database
+from .dialogs import ChangePasswordDialog, FirstAdminDialog, LoginDialog, ask, choice, info
+from .runtime import LOG
+from .widgets import SETTINGS, Toast, app_logo_pixmap, glyph_icon, icon_button, splash_pixmap
+
+PAGES = [  # key, label, icon, subtitle, section
+    ("dashboard", "Dashboard", "dashboard", "Contracts, approvals and staff at a glance", "OVERVIEW"),
+    ("staff", "Staff Register", "people", "Every project staff member – search, filter, open and extend", "STAFF"),
+    ("extensions", "Contract Extensions", "contract", "Prepare, recommend, approve and issue contract extensions", "STAFF"),
+    ("projects", "Projects & Cadre", "project", "Cost centres, project periods, Cabinet decisions and approved cadre", "STAFF"),
+    ("library", "Approvals & Circulars", "library", "Cabinet decisions and MSD / DMS, Treasury and NWSDB circulars", "STAFF"),
+    ("letters", "Letters", "mail", "Appointment, extension, service, foreign travel and other letters – register and formats", "STAFF"),
+    ("reports", "Reports", "report", "Excel schedules and Word letters for management and audit", "DATA"),
+    ("settings", "Data & Settings", "settings", "Import, database, backups, rules, letters, users and audit log", "DATA"),
+]
+SIDEBAR_W, SIDEBAR_MIN = 240, 70
+DB_FILE = "WSP Staff.db"
+
+
+def default_db_path() -> str:
+    return os.path.join(runtime.data_dir(), DB_FILE)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, ctrl, db: Database, user: dict):
+        super().__init__()
+        self.ctrl, self.db, self.user = ctrl, db, user
+        self.level = int(user.get("level") or 1)
+        self.scope = set(user.get("scope_ids") or ()) if self.level < 5 else set()
+        self.settings = QSettings(*SETTINGS)
+        self.rebuilding = False
+        self.setWindowTitle(f"{theme.APP_NAME} · {theme.ORG_SHORT}")
+        self.setWindowIcon(QIcon(app_logo_pixmap(256)))
+        self.setMinimumSize(1180, 700)
+        self.projects_all, self.projects, self.employees_all, self.employees = [], {}, [], []
+        self.extensions, self.cabinet, self.cadre, self.circulars = [], [], [], []
+        self.rules = dict(logic.DEFAULT_RULES)
+        self.dirty = set()
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        h = QHBoxLayout(central)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        h.addWidget(self._sidebar())
+        content = QWidget()
+        content.setObjectName("ContentArea")
+        cl = QVBoxLayout(content)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        cl.addWidget(self._header())
+        self.stack = QStackedWidget()
+        cl.addWidget(self.stack, 1)
+        h.addWidget(content, 1)
+
+        from .pages.dashboard import DashboardPage
+        from .pages.extensions import ExtensionsPage
+        from .pages.letters import LettersPage
+        from .pages.library import LibraryPage
+        from .pages.projects import ProjectsPage
+        from .pages.reports import ReportsPage
+        from .pages.settings import SettingsPage
+        from .pages.staff import StaffPage
+        classes = {"dashboard": DashboardPage, "staff": StaffPage, "extensions": ExtensionsPage,
+                   "projects": ProjectsPage, "library": LibraryPage, "letters": LettersPage, "reports": ReportsPage,
+                   "settings": SettingsPage}
+        self.pages = {}
+        for key, *_ in PAGES:
+            self.pages[key] = classes[key](self)
+            self.stack.addWidget(self.pages[key])
+        self.toast_w = Toast(self)
+
+        QShortcut(QKeySequence("F5"), self, activated=self.reload)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_search)
+        QShortcut(QKeySequence("Ctrl+N"), self, activated=self._primary_action)
+        for i, (key, *_r) in enumerate(PAGES):
+            QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda k=key: self.go(k))
+
+        self._data_version = self.db.data_version()
+        self.db_probe = runtime.PathProbe(lambda: self.db.path)
+        self._last_tick = time.time()
+        self._resume_tries = 0
+        self.sync_timer = QTimer(self)
+        self.sync_timer.timeout.connect(self._check_external)
+        self.sync_timer.start(4000)
+
+        from .notifications import Notifier, make_tray
+        self.notify_panel = None
+        self.tray = make_tray(self)
+        self.notifier = Notifier(self)
+        self.notifier.changed.connect(self._update_bell)
+        self.reload()
+        self.notifier.load(popup=False)
+        self.go(self.settings.value("last_page", "dashboard"))
+        if self.settings.value("sidebar_collapsed", False, type=bool):
+            self.toggle_sidebar(animate=False)
+
+    # ------------------------------------------------------------------ chrome
+    def _sidebar(self):
+        sb = QFrame()
+        sb.setObjectName("Sidebar")
+        sb.setFixedWidth(SIDEBAR_W)
+        self.sidebar = sb
+        lay = QVBoxLayout(sb)
+        lay.setContentsMargins(12, 14, 12, 12)
+        lay.setSpacing(3)
+        brand = QHBoxLayout()
+        logo = QLabel()
+        logo.setPixmap(app_logo_pixmap(42))
+        brand.addWidget(logo)
+        bt = QVBoxLayout()
+        bt.setSpacing(0)
+        self.brand_t = QLabel(theme.APP_SHORT)
+        self.brand_t.setObjectName("BrandTitle")
+        self.brand_t.setToolTip(theme.APP_NAME)
+        self.brand_s = QLabel(theme.APP_SHORT_SUB)
+        self.brand_s.setObjectName("BrandSub")
+        bt.addWidget(self.brand_t)
+        bt.addWidget(self.brand_s)
+        brand.addLayout(bt, 1)
+        lay.addLayout(brand)
+        self.side_toggle = QToolButton()
+        self.side_toggle.setObjectName("SideToggle")
+        self.side_toggle.setIcon(glyph_icon("menu", "#9FB6CF", 32))
+        self.side_toggle.setToolTip("Collapse / expand the menu")
+        self.side_toggle.setCursor(Qt.PointingHandCursor)
+        self.side_toggle.clicked.connect(lambda: self.toggle_sidebar())
+        lay.addWidget(self.side_toggle, 0, Qt.AlignLeft)
+        self.nav = QButtonGroup(self)
+        self.nav.setExclusive(True)
+        self.nav_btns, self.sec_lbls = {}, []
+        section = None
+        for key, label, icon, _sub, sec in PAGES:
+            if sec != section:
+                section = sec
+                if sec == "DATA":
+                    lay.addStretch(1)
+                s = QLabel(sec)
+                s.setStyleSheet("color: #5F7A98; font-size: 7.5pt; font-weight: 700; letter-spacing: 1px; padding: 8px 0 2px 10px;")
+                self.sec_lbls.append(s)
+                lay.addWidget(s)
+            b = QPushButton(f"  {label}".replace("&", "&&"))
+            b.setObjectName("NavButton")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setIcon(glyph_icon(icon, "#9FB6CF", 32))
+            b.setMinimumHeight(40)
+            b.setToolTip(label)
+            b.clicked.connect(lambda _=False, k=key: self.go(k))
+            b._label = label
+            self.nav.addButton(b)
+            self.nav_btns[key] = b
+            lay.addWidget(b)
+        lay.addSpacing(8)
+        self.user_chip = QPushButton()
+        self.user_chip.setObjectName("UserChip")
+        self.user_chip.setCursor(Qt.PointingHandCursor)
+        self.user_chip.setStyleSheet("QPushButton#UserChip { text-align: left; border: none; color: #CFE3F5; "
+                                     "background: rgba(255,255,255,0.06); border-radius: 8px; padding: 7px 9px; }"
+                                     "QPushButton#UserChip:hover { background: rgba(255,255,255,0.12); }")
+        self.user_chip.clicked.connect(self._user_menu)
+        lay.addWidget(self.user_chip)
+        self.db_lbl = QLabel()
+        self.db_lbl.setObjectName("SidebarFooter")
+        self.db_lbl.setWordWrap(True)
+        lay.addWidget(self.db_lbl)
+        return sb
+
+    def _header(self):
+        w = QWidget()
+        w.setObjectName("ContentArea")
+        hl = QHBoxLayout(w)
+        hl.setContentsMargins(24, 16, 24, 8)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        self.page_title = QLabel()
+        self.page_title.setObjectName("PageTitle")
+        self.page_sub = QLabel()
+        self.page_sub.setObjectName("PageSubtitle")
+        col.addWidget(self.page_title)
+        col.addWidget(self.page_sub)
+        hl.addLayout(col, 1)
+        fb = QFrame()
+        fb.setObjectName("FilterBar")
+        fl = QHBoxLayout(fb)
+        fl.setContentsMargins(10, 4, 6, 4)
+        fl.setSpacing(6)
+        lbl = QLabel("PROJECT")
+        lbl.setObjectName("FilterLabel")
+        fl.addWidget(lbl)
+        self.f_proj = QComboBox()
+        self.f_proj.setMinimumWidth(240)
+        self.f_proj.setMaximumWidth(380)
+        self.f_proj.setToolTip("Show one project / cost centre on every page")
+        fl.addWidget(self.f_proj)
+        clr = QToolButton()
+        clr.setIcon(glyph_icon("close", theme.MUTED, 28))
+        clr.setToolTip("Show all projects")
+        clr.clicked.connect(lambda: self.f_proj.setCurrentIndex(0))
+        fl.addWidget(clr)
+        hl.addWidget(fb)
+        self.f_proj.currentIndexChanged.connect(self.apply_filter)
+        from .notifications import BellButton
+        self.bell = BellButton()
+        self.bell.clicked.connect(self.open_notifications)
+        hl.addWidget(self.bell)
+        self.theme_btn = QToolButton()
+        self.theme_btn.setIcon(glyph_icon("moon" if theme.MODE == "light" else "sun", theme.LINK, 32))
+        self.theme_btn.setToolTip("Switch to dark mode" if theme.MODE == "light" else "Switch to light mode")
+        self.theme_btn.clicked.connect(lambda: self.set_theme("dark" if theme.MODE == "light" else "light"))
+        hl.addWidget(self.theme_btn)
+        r = icon_button("Refresh", "refresh", tooltip="Reload data (F5)")
+        r.clicked.connect(self.reload)
+        hl.addWidget(r)
+        self.b_primary = icon_button("Add", "add", primary=True)
+        self.b_primary.clicked.connect(self._primary_action)
+        hl.addWidget(self.b_primary)
+        return w
+
+    def toggle_sidebar(self, animate=True):
+        collapsed = self.sidebar.width() < SIDEBAR_W - 10
+        target = SIDEBAR_W if collapsed else SIDEBAR_MIN
+        for b in self.nav_btns.values():
+            b.setText("" if not collapsed else f"  {b._label}".replace("&", "&&"))
+        if collapsed:
+            self._update_badges()
+        for w in (self.brand_t, self.brand_s, self.db_lbl, *self.sec_lbls):
+            w.setVisible(collapsed)
+        self.user_chip.setVisible(collapsed)
+        self.settings.setValue("sidebar_collapsed", not collapsed)
+        if not animate:
+            self.sidebar.setFixedWidth(target)
+            return
+        grp = QParallelAnimationGroup(self)
+        for prop in (b"minimumWidth", b"maximumWidth"):
+            a = QPropertyAnimation(self.sidebar, prop, self)
+            a.setDuration(220)
+            a.setStartValue(self.sidebar.width())
+            a.setEndValue(target)
+            a.setEasingCurve(QEasingCurve.OutCubic)
+            grp.addAnimation(a)
+        grp.start()
+        self._side_anim = grp
+
+    def _user_menu(self):
+        m = QMenu(self)
+        m.addSection(f"{self.user.get('full_name') or self.user['username']} · Level {self.level}")
+        m.addAction(glyph_icon("key", theme.LINK), "Change my password…", self.change_password)
+        m.addAction(glyph_icon("moon" if theme.MODE == "light" else "sun", theme.LINK),
+                    "Dark mode" if theme.MODE == "light" else "Light mode",
+                    lambda: self.set_theme("dark" if theme.MODE == "light" else "light"))
+        m.addSeparator()
+        m.addAction(glyph_icon("signout", theme.DANGER), "Sign out", self.sign_out)
+        m.exec(self.user_chip.mapToGlobal(self.user_chip.rect().topRight()))
+
+    # ------------------------------------------------------------------ notifications
+    def _update_bell(self):
+        n = self.notifier.unread()
+        self.bell.set_count(n)
+        self.tray.setToolTip(theme.APP_NAME + (f" – {n} unread notification{'s' if n != 1 else ''}" if n else ""))
+        if self.notify_panel is not None and self.notify_panel.isVisible():
+            self.notify_panel.populate()
+
+    def open_notifications(self):
+        from .notifications import NotificationPanel
+        if self.notify_panel is None:
+            self.notify_panel = NotificationPanel(self, self.notifier)
+        if self.notify_panel.isVisible():
+            self.notify_panel.hide()
+            return
+        self.notify_panel.show_under(self.bell)
+
+    def notify_popup(self, title, body, windows=True):
+        """Windows notification when the program is in the background, a toast when it is in front."""
+        from PySide6.QtWidgets import QSystemTrayIcon
+        if windows and QSystemTrayIcon.isSystemTrayAvailable() and self.tray.isVisible() and not self.isActiveWindow():
+            self.tray.showMessage(title, body, QIcon(app_logo_pixmap(64)), 12000)
+        else:
+            self.toast(f"{title} – see the bell", kind="info", ms=6000)
+
+    def raise_window(self):
+        self.showNormal() if self.isMinimized() else self.show()
+        self.raise_()
+        self.activateWindow()
+
+    # ------------------------------------------------------------------ permissions
+    def can(self, action) -> bool:
+        return logic.can(self.level, action)
+
+    def in_scope(self, project_id) -> bool:
+        return not self.scope or project_id in self.scope
+
+    def user_name(self):
+        return self.user.get("username")
+
+    # ------------------------------------------------------------------ data
+    def reload(self, external=False):
+        today = date.today()
+        self.rules = self.db.rules()
+        self.projects_all = self.db.list_projects()
+        self.projects = {p["id"]: p for p in self.projects_all}
+        emps = self.db.list_employees()
+        dup_nic, dup_no = logic.duplicates([e for e in emps if (e.get("status") or "Active") == "Active"])
+        docs = self.db.doc_counts("employee")
+        exts = self.db.list_extensions()
+        latest_ext = {}
+        for x in sorted(exts, key=lambda x: x["id"]):
+            latest_ext[x["employee_id"]] = x
+        enriched = []
+        for e in emps:
+            r = logic.enrich(e, today, self.rules, self.projects, dup_nic, dup_no)
+            r["_docs"] = docs.get(e["id"], 0)
+            x = latest_ext.get(e["id"])
+            r["_ext"] = x["status"] if x else ""
+            r["_ext_id"] = x["id"] if x else None
+            r["_muted"] = r["_state"] == "Not active"
+            enriched.append(r)
+        self.employees_all = [e for e in enriched if self.in_scope(e.get("project_id"))]
+        self.emp_by_id = {e["id"]: e for e in enriched}
+        self.cabinet = [c for c in self.db.list_cabinet() if not c.get("project_id") or self.in_scope(c["project_id"])]
+        cab_docs = self.db.doc_counts("cabinet")
+        for c in self.cabinet:
+            p = self.projects.get(c.get("project_id")) or {}
+            c["_project"] = p.get("name") or "All projects / general"
+            c["_docs"] = cab_docs.get(c["id"], 0)
+            c["_search"] = " ".join(str(c.get(k) or "") for k in ("ref_no", "subject", "notes", "approved_cost")).lower() \
+                + " " + c["_project"].lower()
+        filled = Counter((e.get("project_id"), (e.get("designation") or "").lower()) for e in enriched
+                         if e.get("status") == "Active")
+        self.cadre = self.db.list_cadre()
+        for c in self.cadre:
+            c["_filled"] = filled.get((c.get("project_id"), (c.get("designation") or "").lower()), 0)
+            c["_vacant"] = (c.get("approved") or 0) - c["_filled"]
+        circ_docs = self.db.doc_counts("circular")
+        self.circulars = self.db.list_circulars()
+        from .db import scope_ids
+        for c in self.circulars:
+            ids = scope_ids(c.get("project_ids"))
+            c["_ids"] = ids
+            c["_applies"] = "All project staff" if not ids else ", ".join(
+                (self.projects.get(i) or {}).get("short_name") or (self.projects.get(i) or {}).get("name") or str(i)
+                for i in sorted(ids))
+            c["_docs"] = circ_docs.get(c["id"], 0)
+            c["_search"] = " ".join(str(c.get(k) or "") for k in ("number", "subject", "issued_by", "category",
+                                                                    "summary", "status")).lower()
+        users = {u["username"].lower(): u for u in self.db.list_users()}
+        self.extensions = []
+        for x in exts:
+            e = self.emp_by_id.get(x["employee_id"])
+            if not e or not self.in_scope(e.get("project_id")):
+                continue
+            x = dict(x)
+            x["_emp_no"], x["_name"], x["_designation"] = e.get("emp_no"), e.get("name"), e.get("designation")
+            x["_project"], x["project_id"] = e.get("_project_short"), e.get("project_id")
+            x["_actions"] = logic.allowed_actions(x, self.level, self.user_name(), self.rules)
+            x["_mine"] = any(a in x["_actions"] for a in ("recommend", "approve", "letter")) or \
+                (x["status"] in ("Draft", "Returned") and "submit" in x["_actions"]
+                 and (x.get("created_by") or "").lower() == self.user_name().lower())
+            x["_waiting"] = {"Draft": "Data entry (submit)", "Returned": "Data entry (correct & resubmit)",
+                             "Submitted": "Recommending officer", "Recommended": "Approving officer",
+                             "Approved": "Data entry (issue letter)"}.get(x["status"], "")
+            last = x.get("updated_at") or x.get("created_at")
+            x["_age_days"] = (today - logic.to_date(last)).days if last else None
+            x["_end"] = x.get("approved_end") or x.get("end_date")
+            x["_created_name"] = (users.get((x.get("created_by") or "").lower()) or {}).get("full_name") or x.get("created_by")
+            x["_search"] = " ".join(str(v) for v in (x.get("ref_no"), x.get("batch_ref"), x["_emp_no"], x["_name"],
+                                                     x["_designation"], x["_project"], x["status"]) if v).lower()
+            self.extensions.append(x)
+        self._fill_filters()
+        self._filter()
+        self.dirty = set(self.pages)
+        self._refresh_current()
+        self._update_status()
+        self._data_version = self.db.data_version()
+        if hasattr(self, "notifier"):
+            self.notifier.load()
+
+    def reload_later(self):
+        QTimer.singleShot(0, self.reload)
+
+    def visible_projects(self):
+        return [p for p in self.projects_all if self.in_scope(p["id"])]
+
+    def _fill_filters(self):
+        cur = self.f_proj.currentData()
+        self.f_proj.blockSignals(True)
+        self.f_proj.clear()
+        self.f_proj.addItem("All projects" if not self.scope else "All my projects", None)
+        counts = Counter(e.get("project_id") for e in self.employees_all if e.get("status") == "Active")
+        for p in self.visible_projects():
+            self.f_proj.addItem(f"{p['name']}  ({counts.get(p['id'], 0)})", p["id"])
+        i = self.f_proj.findData(cur)
+        self.f_proj.setCurrentIndex(max(i, 0))
+        self.f_proj.blockSignals(False)
+
+    def global_project(self):
+        return self.f_proj.currentData()
+
+    def _filter(self):
+        p = self.global_project()
+        self.employees = [e for e in self.employees_all if not p or e.get("project_id") == p]
+        self.ext_view = [x for x in self.extensions if not p or x.get("project_id") == p]
+
+    def apply_filter(self):
+        self._filter()
+        self.dirty = set(self.pages)
+        self._refresh_current()
+        if self.global_project():
+            self.toast(f"Showing {self.f_proj.currentText()}", kind="info", ms=1800)
+
+    def _refresh_current(self):
+        key = PAGES[self.stack.currentIndex()][0]
+        self._refresh_page(key)
+
+    def _refresh_page(self, key):
+        if key in self.dirty:
+            self.pages[key].refresh()
+            self.dirty.discard(key)
+
+    def my_queue(self):
+        return [x for x in self.extensions if x["_mine"]]
+
+    def _update_badges(self):
+        n = len(self.my_queue())
+        b = self.nav_btns["extensions"]
+        b._label = "Contract Extensions" + (f"  ({n})" if n else "")
+        if self.sidebar.width() >= SIDEBAR_W - 10:
+            b.setText(f"  {b._label}")
+        b.setToolTip(f"{n} request(s) waiting for your action" if n else "Contract Extensions")
+
+    def _update_status(self):
+        u = self.user
+        self.user_chip.setText(f"{u.get('full_name') or u['username']}\nLevel {self.level} – {logic.ROLES.get(self.level)}")
+        self.user_chip.setToolTip("Change password, theme or sign out")
+        active = sum(1 for e in self.employees_all if e.get("status") == "Active")
+        self.db_lbl.setText(f"● {active} active staff · v{theme.VERSION}" + (" · limited view" if self.scope else ""))
+        self.db_lbl.setToolTip(self.db.path)
+        self._update_badges()
+        self._update_primary()
+
+    def _update_primary(self):
+        key = PAGES[self.stack.currentIndex()][0] if self.stack.count() else "dashboard"
+        spec = {"staff": ("New appointment", "addperson", "edit_staff"),
+                "letters": ("New letter", "mail", "ext_letter"),
+                "extensions": ("New extensions", "add", "ext_create"),
+                "projects": ("Add project", "add", "edit_projects"),
+                "library": ("Add", "add", "edit_library"),
+                "dashboard": ("Extend contracts", "contract", "ext_create")}.get(key)
+        if key == "library" and "library" in getattr(self, "pages", {}):
+            spec = ("Add Cabinet decision" if self.pages["library"].tabs.currentIndex() == 0 else "Add circular",
+                    "add", "edit_library")
+        if spec and self.can(spec[2]):
+            self.b_primary.setText(spec[0])
+            self.b_primary.setIcon(glyph_icon(spec[1], "white", 32))
+            self.b_primary.setToolTip(f"{spec[0]} (Ctrl+N)")
+            self.b_primary.show()
+        else:
+            self.b_primary.hide()
+
+    def _primary_action(self):
+        key = PAGES[self.stack.currentIndex()][0]
+        if not self.b_primary.isVisible():
+            return
+        if key == "staff":
+            self.open_employee(None)
+        elif key == "extensions":
+            self.pages["extensions"].new_request()
+        elif key == "projects":
+            self.open_project(None)
+        elif key == "library":
+            self.pages["library"].add_current()
+        elif key == "letters":
+            self.open_letter()
+        elif key == "dashboard":
+            self.bulk_extend([])
+
+    def _check_external(self):
+        now = time.time()
+        gap, self._last_tick = now - self._last_tick, now
+        if gap > 30:                      # Windows slept / hibernated
+            LOG.info("Resumed after %.0f s asleep", gap)
+            self._resume_tries = 0
+            QTimer.singleShot(2500, self._reconnect_db)
+            return
+        if not self.db_probe.poll():
+            return
+        dv = self.db.data_version()
+        if dv != self._data_version and dv != -1 and not QApplication.activeModalWidget():
+            external = self._data_version is not None
+            self._data_version = dv
+            self.reload(external=True)
+            if external:
+                self.toast("Updated with changes made on another PC", kind="sync")
+
+    def _reconnect_db(self):
+        if self.rebuilding or not self.isVisible():
+            return
+        self._resume_tries += 1
+        if runtime.reachable(self.db.path, 2.0) and self.db.reconnect():
+            LOG.info("Database reconnected after resume")
+            self._data_version = None
+            return
+        if self._resume_tries < 12:
+            QTimer.singleShot(5000, self._reconnect_db)
+
+    # ------------------------------------------------------------------ navigation
+    def go(self, key):
+        keys = [p[0] for p in PAGES]
+        if key not in keys:
+            key = "dashboard"
+        i = keys.index(key)
+        self.stack.setCurrentIndex(i)
+        self.nav_btns[key].setChecked(True)
+        for k, b in self.nav_btns.items():
+            b.setIcon(glyph_icon(PAGES[keys.index(k)][2], "white" if k == key else "#9FB6CF", 32))
+        self.page_title.setText(PAGES[i][1])
+        self.page_sub.setText(PAGES[i][3])
+        self.settings.setValue("last_page", key)
+        self._refresh_page(key)
+        self._update_primary()
+
+    def drill_staff(self, title, predicate):
+        self.go("staff")
+        self.pages["staff"].set_drill(title, predicate)
+
+    def drill_extensions(self, view):
+        self.go("extensions")
+        self.pages["extensions"].show_view(view)
+
+    def _focus_search(self):
+        page = self.pages[PAGES[self.stack.currentIndex()][0]]
+        s = getattr(page, "search", None)
+        if s is None:
+            self.go("staff")
+            s = self.pages["staff"].search
+        s.setFocus()
+        s.selectAll()
+
+    # ------------------------------------------------------------------ actions
+    def open_employee(self, emp_id, tab=None, nav_ids=None):
+        if emp_id is None and not self.can("edit_staff"):
+            return
+        from .employee_dialog import EmployeeDialog
+        EmployeeDialog(self, emp_id, tab=tab, nav_ids=nav_ids).exec()
+
+    def open_extension(self, ext_id=None, employee_id=None):
+        from .extension_dialog import ExtensionDialog
+        if ext_id is None:
+            if not self.can("ext_create"):
+                return
+            open_x = self.db.open_extension_for(employee_id)
+            if open_x:
+                info(self, "Request in progress",
+                     f"{(self.emp_by_id.get(employee_id) or {}).get('name')} already has request "
+                     f"<b>{open_x['ref_no']}</b> ({open_x['status']}). It will be opened instead.")
+                ext_id = open_x["id"]
+        ExtensionDialog(self, ext_id, employee_id).exec()
+
+    def open_letter(self, employee_id=None, letter_type=None, extension_id=None):
+        """Letter window. Returns the issued letter (dict) or None."""
+        if not self.can("ext_letter"):
+            info(self, "Not allowed", "Your authority level cannot issue letters.", kind="warning")
+            return None
+        from .letter_dialog import LetterDialog
+        d = LetterDialog(self, employee_id=employee_id, letter_type=letter_type, extension_id=extension_id)
+        d.exec()
+        if d.issued:
+            self.reload()
+        return d.issued
+
+    def bulk_extend(self, employee_ids):
+        if not self.can("ext_create"):
+            info(self, "Not allowed", "Your authority level cannot prepare extensions.", kind="warning")
+            return
+        from .extension_dialog import BulkExtensionDialog
+        BulkExtensionDialog(self, employee_ids).exec()
+
+    def open_project(self, pid, tab=None):
+        if pid is None and not self.can("edit_projects"):
+            return
+        from .project_dialog import ProjectDialog
+        ProjectDialog(self, pid, tab=tab).exec()
+
+    def import_excel(self, path=None):
+        if not self.can("import"):
+            return
+        from .import_dialog import ImportDialog
+        ImportDialog(self, path).exec()
+
+    def change_password(self, forced=False):
+        return ChangePasswordDialog(self.db, self.user, self, forced=forced).exec()
+
+    def check_updates(self, quiet=True):
+        u = updater.find_update(self.db.get_meta("update_folder"))
+        if not u:
+            if not quiet:
+                info(self, "Up to date", f"You have the latest version ({theme.VERSION}).", kind="success")
+            return
+        v, path = u
+        if ask(self, "Update available", f"{theme.APP_NAME} <b>{v}</b> is available (you have {theme.VERSION}).<br>"
+               "Install it now? The program will close and start again after the update.", yes="Install update"):
+            updater.launch_installer(path)
+            self.close()
+
+    def set_theme(self, mode):
+        if mode == theme.MODE:
+            return
+        self.settings.setValue("theme", mode)
+        self.ctrl.rebuild(mode)
+
+    def sign_out(self):
+        self.ctrl.sign_out()
+
+    def open_database(self, path):
+        try:
+            new = Database(path)
+        except Exception as e:  # noqa: BLE001
+            info(self, "Database", "Could not open the database.", kind="error", details=str(e))
+            return
+        if not new.users_exist():
+            if not ask(self, "New database", f"<b>{os.path.basename(path)}</b> has no users yet. You will create its "
+                       "System Administrator account now.", yes="Continue"):
+                new.close()
+                return
+        self.settings.setValue("db_path", path)
+        self.ctrl.switch_database(new)
+
+    def toast(self, text, open_path=None, kind="ok", ms=3600):
+        self.toast_w.show_msg(text + ("   (opening…)" if open_path else ""), ms=ms, kind=kind)
+        if open_path:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(open_path))
+
+    def startup_checks(self):
+        if not self.db.counts()["employees"] and self.can("import"):
+            QTimer.singleShot(300, self._welcome)
+            return
+        self.notifier.check_conditions()
+        q = self.my_queue()
+        n = self.notifier.unread()
+        if q or n:
+            self.toast(" · ".join(x for x in (f"{len(q)} request(s) wait for your action" if q else "",
+                                             f"{n} unread notification(s)" if n else "") if x), kind="info", ms=6000)
+        QTimer.singleShot(1500, lambda: self.check_updates(quiet=True))
+
+    def _welcome(self):
+        r = choice(self, f"Welcome to {theme.APP_NAME}",
+                   "The database has no staff yet. Import the staff list Excel file (for example "
+                   "<b>EmployeeDetails.xlsx</b>) now?<br><br>"
+                   f"<span style='color:{theme.MUTED}'>You can also add staff one by one.</span>",
+                   [("cancel", "Later", "default"), ("import", "Import Excel…", "primary")])
+        if r == "import":
+            self.import_excel()
+
+    # ------------------------------------------------------------------ events
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self.toast_w.isVisible():
+            self.toast_w.reposition()
+
+    def closeEvent(self, e):
+        final = not self.rebuilding
+        if final:
+            LOG.info("Closing")
+            runtime.exit_guard(15)
+        try:
+            for p in self.pages.values():
+                for dt in p.findChildren(QWidget):
+                    if hasattr(dt, "save_state") and hasattr(dt, "table_id"):
+                        dt.save_state()
+        except Exception:
+            LOG.exception("Saving table layout failed")
+        self.sync_timer.stop()
+        self.notifier.timer.stop()
+        try:
+            self.tray.hide()
+        except Exception:
+            pass
+        if final:
+            try:
+                self.db.audit("Signed out", "user", self.user.get("id"), "")
+            except Exception:
+                pass
+            self._backup_on_close(8)
+            self.db.close()
+        e.accept()
+        if final:
+            QTimer.singleShot(0, QApplication.quit)
+
+    def _backup_on_close(self, seconds):
+        path = self.db.path
+        if not runtime.reachable(path, 2.0):
+            LOG.warning("Database folder not reachable – daily backup skipped")
+            return
+        t = threading.Thread(target=Database.rolling_backup_of, args=(path,), daemon=True)
+        t.start()
+        t.join(seconds)
+        if t.is_alive():
+            LOG.warning("Daily backup did not finish within %ss – skipped", seconds)
+
+
+class Controller:
+    def __init__(self, app):
+        self.app = app
+        self.win = None
+        self.db = None
+        self.user = None
+
+    def apply_theme(self, mode):
+        theme.apply(mode)
+        self.app.setStyleSheet(theme.QSS)
+        theme.apply_palette(self.app)
+
+    def start(self):
+        s = QSettings(*SETTINGS)
+        self.apply_theme(s.value("theme", "light"))
+        splash = QSplashScreen(splash_pixmap())
+        splash.show()
+        splash.showMessage("  Opening database…", Qt.AlignBottom | Qt.AlignLeft, Qt.white)
+        self.app.processEvents()
+        path = os.environ.get("WSPSTAFF_DB") or s.value("db_path", "") or default_db_path()
+        try:
+            if path != default_db_path() and not runtime.reachable(os.path.dirname(path) or path, 4.0):
+                raise OSError(f"Folder not reachable: {os.path.dirname(path)}")
+            self.db = Database(path)
+        except Exception as e:  # noqa: BLE001
+            LOG.exception("Opening %s failed", path)
+            splash.close()
+            info(None, "Shared database not reachable",
+                 f"The database<br><code>{path}</code><br>could not be opened ({e}).<br><br>"
+                 "The program will use the database on this PC for now. Check the network / shared folder and "
+                 "choose the shared database again in Data &amp; Settings.", kind="warning")
+            self.db = Database(default_db_path())
+        splash.close()
+        if not self.sign_in():
+            return False
+        self.win = MainWindow(self, self.db, self.user)
+        geo = s.value("geometry")
+        if geo is not None:
+            self.win.restoreGeometry(geo)
+        else:
+            self.win.resize(1480, 920)
+        self.win.show()
+        QTimer.singleShot(800, self.win.startup_checks)
+        self.app.aboutToQuit.connect(lambda: QSettings(*SETTINGS).setValue("geometry", self.win.saveGeometry())
+                                     if self.win else None)
+        return True
+
+    def sign_in(self) -> bool:
+        if not self.db.users_exist():
+            d = FirstAdminDialog(self.db)
+        else:
+            d = LoginDialog(self.db)
+        if not d.exec() or not d.user:
+            return False
+        self.user = d.user
+        if self.user.get("must_change"):
+            if not ChangePasswordDialog(self.db, self.user, None, forced=True).exec():
+                return False
+            self.user["must_change"] = 0
+        return True
+
+    def rebuild(self, mode=None):
+        old = self.win
+        geo = old.saveGeometry()
+        page = old.settings.value("last_page", "dashboard")
+        proj = old.f_proj.currentData()
+        if mode:
+            self.apply_theme(mode)
+        old.rebuilding = True
+        self.win = MainWindow(self, self.db, self.user)
+        self.win.restoreGeometry(geo)
+        i = self.win.f_proj.findData(proj)
+        if i > 0:
+            self.win.f_proj.setCurrentIndex(i)
+        self.win.go(page)
+        self.win.show()
+        old.close()
+        old.deleteLater()
+
+    def sign_out(self):
+        try:
+            self.db.audit("Signed out", "user", self.user.get("id"), "")
+        except Exception:
+            pass
+        self.win.hide()
+        self.user = None
+        self.db.set_session("system", 1)
+        if not self.sign_in():
+            self.win.close()
+            return
+        self.rebuild()
+
+    def switch_database(self, new_db):
+        old_db = self.db
+        self.win.hide()
+        self.db = new_db
+        self.user = None
+        if not self.sign_in():
+            new_db.close()
+            self.db = old_db
+            QSettings(*SETTINGS).setValue("db_path", old_db.path)
+            self.win.show()
+            return
+        old_db.close()
+        self.rebuild()
+        self.win.toast(f"Using database {os.path.basename(new_db.path)}")
+
+
+def _register_app_id():
+    """Friendly name + icon for Windows notifications of this AppUserModelID."""
+    try:
+        import winreg
+        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        ico = os.path.join(base, "assets", "WSPStaff.ico")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{theme.APP_ID}") as k:
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, theme.APP_NAME)
+            if os.path.exists(ico):
+                winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, ico)
+    except Exception:
+        pass
+
+
+def run():
+    runtime.setup_logging(theme.VERSION)
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(theme.APP_ID)
+        except Exception:
+            pass
+        _register_app_id()
+    QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    app = QApplication(sys.argv)
+    app.setApplicationName("WSPStaff")
+    app.setOrganizationName("NWSDB")
+    app.setStyle("Fusion")
+    app.setFont(QFont("Segoe UI", 10))
+    app.setWindowIcon(QIcon(app_logo_pixmap(256)))
+    app.setQuitOnLastWindowClosed(True)
+    theme.detect_icon_font()
+    ctrl = Controller(app)
+    if not ctrl.start():
+        return 0
+    hang = runtime.HangWatch(45)
+    beat = QTimer(app)
+    beat.timeout.connect(hang.tick)
+    beat.start(2000)
+    hang.start()
+    code = app.exec()
+    LOG.info("Exited normally")
+    runtime.exit_guard(10)
+    return code

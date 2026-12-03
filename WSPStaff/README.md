@@ -1,0 +1,266 @@
+# WSP Project Staff Management System – user guide
+
+A Windows program for the HR / establishment staff of NWSDB water supply projects. It keeps one record for each
+project staff member and handles their contracts. It covers:
+
+- extension requests, which go through submit → recommend → approve
+- Cabinet decisions on each project's period
+- the cadre approved by MSD / DMS
+- the circulars that apply
+- the letters issued to each staff member
+
+Each user signs in with their own name and password. What they can do depends on their **authority level**.
+
+---
+
+## 1. Installing
+
+1. Get `WSP Project Staff Setup x.y.z.exe`. See section 10 for where the build comes from.
+2. Double-click it. **No administrator rights are needed.** The program installs for the signed-in Windows user
+   in `%LOCALAPPDATA%\Programs\NWSDB\WSP Project Staff`.
+3. Windows may show **"Windows protected your PC"**. This appears because the build is not code-signed yet.
+   Click **More info → Run anyway**. NWSDB IT can remove this message by signing the build (section 10).
+
+Requirements: Windows 10 or 11, 64-bit. Microsoft Word, or another program that opens `.docx` files, is needed to
+print letters.
+
+**IT deployment.** A silent install does not start the program:
+```
+"WSP Project Staff Setup x.y.z.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+```
+
+**Checking a PC after installing.** Run:
+```
+"WSP Project Staff.exe" --selftest "%TEMP%\wspstaff-selftest.txt"
+```
+It takes about a minute and nothing appears on screen. When it finishes, open the report file. The last line
+should read `RESULT: PASSED`.
+
+## 2. First start
+
+1. On the first start the program creates an empty database and asks you to create the **System Administrator**
+   (level 5) account. Keep this password safe.
+2. Go to **Data & Settings → Data & backups → Import Excel staff list…** and choose the staff list, for example
+   the `EmployeeDetails.xlsx` export.
+   - The program shows what it will do before it changes anything: new staff, changed staff, new projects
+     (cost centres), and the rows that need checking.
+   - Apply the import. It can be run again later with a newer list. The program matches staff by Employee No.,
+     then by NIC, then by name and designation, and updates only what changed.
+3. Go to **Data & Settings → Users & access** and create an account for each officer, with the right level. A
+   user can be limited to some projects.
+4. Go to **Data & Settings → Rules** and check the age limit, the warning periods and the default extension
+   length.
+5. Go to **Data & Settings → Letters** and enter the letter head, the signing officer and the letter number
+   prefix.
+
+`samples/Sample staff list.xlsx` is a made-up list with the same columns as the real one. You can use it to try
+the program.
+
+### Points to check after importing the real list
+
+- **Contract end date.** The list has no separate contract end date. `ExpecteProjectClosingDate` is used as the
+  present contract end, and it also gives the project its closing date. The project is marked
+  *"Staff list import – please confirm"* until a Cabinet decision is entered.
+  - To find these projects: **Projects & Cadre → Closing date to confirm**.
+- **Data to correct.** Missing or mismatched NIC / date of birth, NIC numbers that cannot be valid, and staff
+  with no end date or no Employee No. are listed in **Reports → Data to correct**. Each line names the item to
+  fix.
+
+## 3. Sharing one database among several officers
+
+The database is a single file, `WSP Staff.db`. Next to it are three folders:
+- `WSP Staff Documents`
+- `WSP Staff Backups`
+- `WSP Staff Letter Templates`
+
+To work as a team:
+
+1. On one PC go to **Data & Settings → Data & backups → Move to a shared folder…**. Choose a folder on the office
+   file server, for example `\\hro-server\WSP Staff\`, that all the officers can read and write.
+2. On every other PC go to **Data & Settings → Open another database…** and choose that `WSP Staff.db`.
+
+Several officers can have the program open at the same time:
+- Changes made by others appear within a few seconds.
+- If two people edit the same record, the second one is warned and their own entries are kept.
+
+If the server cannot be reached at start-up, the program says so and opens the database on this PC for now.
+Once the network is back, choose the shared database again in **Data & Settings**.
+
+> Keep the database on a normal Windows file share. Do not use OneDrive, Google Drive or Dropbox sync folders:
+> they can corrupt a database that is being written to.
+
+## 4. Authority levels
+
+| Level | Typical officer | Can |
+|---|---|---|
+| 1 Viewer | Anyone who only needs to look | View staff, projects, approvals and circulars. NIC and date of birth are partly hidden. |
+| 2 Data Entry Officer | HR subject officer | Add and update staff and projects, record Cabinet decisions and circulars, attach documents, import Excel, prepare and submit extension requests, issue letters |
+| 3 Recommending Officer | Project Director / HR Manager | All of level 2, plus recommend, not recommend, or return requests |
+| 4 Approving Officer | Addl. GM / DGM (HR) | All of level 3, plus approve, reject or return; manage letter formats; see the audit log |
+| 5 System Administrator | HR system administrator | Everything, plus users, rules, database, backups and deleting records |
+
+**Separation of duties** is on by default. Nobody can approve a request that they prepared or recommended. The
+setting is under **Rules**.
+
+Every addition, change, approval, export and deletion is written to the **audit log**. So is every time someone
+views a personal record.
+
+## 5. Contract extensions
+
+1. **Extensions → New extensions** lists the active staff whose contracts end soon and who have no request yet.
+   - Choose the people and the new period: suggested, a fixed number of months, or the same dates for all.
+   - You can prepare them as drafts, or prepare and submit them in one step. A group of requests gets a batch
+     reference.
+2. Before a request is submitted, the program checks it against the rules:
+   - age limit
+   - project closing date
+   - whether a Cabinet decision covers the period
+   - the approved cadre
+   - a gap or overlap with the present contract
+
+   Errors stop the request. Warnings must be acknowledged, and they are kept with the request.
+3. The **Recommending Officer** sees the request under *My queue*. They can recommend it, not recommend it,
+   or return it with remarks.
+4. The **Approving Officer** approves, rejects or returns it. They may approve a shorter period.
+   - On approval, the new period is added to the staff member's contract history.
+5. Prepare the **extension letter** from the request. The program numbers it, saves a copy in the staff member's
+   documents and marks the request *Letter issued*.
+
+**Reports → Extension schedule** produces the schedule for a batch, with signature blocks, as an Excel file to
+put up for approval.
+
+## 6. New appointments
+
+Click **Staff → New appointment** and enter the details.
+- The NIC fills in the date of birth and gender.
+- Enter the first contract period. The program suggests an end date within the project closing date and the age
+  limit.
+- Tick **Prepare the appointment letter after saving** to go straight to the letter.
+
+## 7. Letters and letter formats
+
+**Letters → New letter.** Choose the type:
+- Appointment
+- Contract extension
+- Service letter
+- Foreign travel approval
+- Other
+
+Then choose the staff member. The program fills in everything it knows. Anything it does not know becomes a box
+for you to fill in. Use **Preview in Word** to check the letter, then **Issue letter**. The program then:
+- gives the letter the next number, for example `WSP/HRO/EXT/2026/0001`
+- saves it in the staff member's documents
+- adds it to the **Letters register**
+
+### Using your own formats
+
+Until you upload your own formats, the program uses simple built-in ones. To use the office's own formats:
+
+1. Open your usual letter in Word.
+2. Type a field name in double curly brackets wherever the program should fill something in, for example
+   `{{name}}` or `{{contract_end}}`. The field names are listed below. You can use the same field as many times
+   as you need. Formatting is kept: if `{{name}}` is bold, the name prints bold.
+   - Fields work in the body, in tables, and in headers and footers.
+3. Save the letter as a Word document (**.docx**, not .doc).
+4. In the program go to **Letters → Letter formats → Upload format…**. Choose the letter type and the file. The
+   program lists the fields it found. A field name it does not know becomes a box to fill in when the letter is
+   prepared.
+
+Uploading formats needs level 4 or above. **Get built-in format…** saves a built-in format as a .docx file. You
+can use it as a starting point.
+
+| Field | Fills in |
+|---|---|
+| `{{letter_no}}` `{{letter_date}}` `{{today}}` | Letter number, letter date, today's date |
+| `{{title}}` `{{name}}` `{{full_name}}` | Mr / Mrs / Ms / Eng., name with initials, full name |
+| `{{emp_no}}` `{{designation}}` `{{nic}}` `{{dob}}` `{{age}}` `{{gender}}` | From the staff record |
+| `{{he_she}}` `{{his_her}}` `{{him_her}}` `{{salutation}}` | he / she, his / her, him / her, Sir / Madam |
+| `{{project}}` `{{project_short}}` `{{cost_centre}}` `{{work_place}}` `{{pmu_om}}` | Project details |
+| `{{personal_file_no}}` `{{appointment_basis}}` `{{appointment_date}}` `{{duty_report_date}}` | Appointment details |
+| `{{contract_end}}` `{{service_period}}` | Present contract end, length of service (for example "4 years 3 months") |
+| `{{from_date}}` `{{to_date}}` `{{salary}}` `{{current_salary}}` `{{salary_scale}}` | New period and salary |
+| `{{project_closing}}` `{{cabinet_ref}}` `{{cabinet_date}}` `{{circulars}}` | Project closing date, Cabinet decision, circulars |
+| `{{office_name}}` `{{office_sub}}` `{{office_address}}` | Letter head (**Data & Settings → Letters**) |
+| `{{signatory_name}}` `{{signatory_designation}}` `{{signatory_for}}` | Signing officer |
+| `{{copies_to}}` `{{prepared_by}}` | Copies, signed-in user |
+
+Fields used by particular letter types:
+
+| Letter type | Fields |
+|---|---|
+| Appointment | `{{report_by}}` |
+| Service letter | `{{addressed_to}}` `{{purpose}}` |
+| Foreign travel | `{{request_date}}` `{{country}}` `{{purpose}}` `{{leave_from}}` `{{leave_to}}` `{{leave_days}}` `{{leave_type}}` `{{covering_officer}}` `{{report_back}}` |
+| Other | `{{subject}}` `{{body}}` |
+
+If a field has no value, the letter shows `……………………` so it can be completed by hand. The exceptions are the
+office sub-heading, address, "for", copies and prepared-by fields, which are left out entirely.
+
+## 8. Notifications
+
+The bell at the top right shows unread notifications. New ones also appear as a Windows notification; untick
+**Windows pop-ups** in the bell panel to turn that off. Each user sees only what concerns their level and
+projects. Clicking a notification opens the record.
+
+| Event | Shown to |
+|---|---|
+| A request is waiting for your recommendation or approval | Level 3 / level 4 |
+| Your request was approved, not recommended, returned or rejected, or its letter was issued | The officers who prepared and submitted it |
+| A request has waited at one stage for more than 7 days | Level 3 / level 4 |
+| A contract has expired, or ends within 7 or 30 days | Level 2 and above |
+| Someone reaches the age limit within 90 days | Level 2 and above |
+| A project closes within 90 days (a Cabinet decision is needed to extend) | Level 2 and above |
+| A new appointment, Cabinet decision or circular is recorded | Level 2 and above |
+
+## 9. Backups and safety
+
+- A backup is made **every day** when the program closes. The last 14 are kept in `WSP Staff Backups`.
+  **Back up now…** makes one at any time.
+- **Restore from a backup…** first saves a copy of the present database, so a restore can itself be undone.
+- Ask IT to include the shared folder in the server's normal backups.
+- The program log is in `%LOCALAPPDATA%\WSP Project Staff\WSP Staff.log`. Send it to IT if something goes wrong.
+
+## 10. Program updates
+
+1. Put a new `WSP Project Staff Setup x.y.z.exe` in a shared *update folder*.
+2. Set the folder under **Data & Settings → Data & backups → Program updates**.
+
+Each PC then offers the update at start-up. The update keeps the database, documents and settings. Uninstalling
+also leaves them in place.
+
+## 11. Building the program (IT)
+
+### On GitHub
+Every push builds the installer automatically on a clean Windows machine (`.github/workflows/build-windows.yml`).
+The build then:
+- runs the tests
+- self-tests the program
+- installs it silently, self-tests the installed copy and uninstalls it
+
+The installer and its SHA-256 checksum are under **Actions → the run → Artifacts → WSP-Project-Staff-Setup**.
+
+### On a Windows PC
+Requirements: Python 3.12 or 3.13, and Inno Setup 6.3 or later. Run:
+```powershell
+cd WSPStaff
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+The result is `Output\WSP Project Staff Setup x.y.z.exe` and its `.sha256` checksum file.
+
+### Changing the version
+The version number is kept in one place: `VERSION` in `wspstaff/theme.py`. The exe properties, the installer
+and the About box all take it from there.
+
+### Code signing
+Signing removes the SmartScreen warning. Before running `build.ps1`, set these two environment variables:
+- `WSPSTAFF_SIGN_PFX`: path to the .pfx certificate
+- `WSPSTAFF_SIGN_PASS`: its password
+
+Never put the certificate or its password in the repository.
+
+### Developing
+```
+pip install -r requirements-dev.txt
+python main.py
+pytest
+```

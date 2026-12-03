@@ -1,0 +1,15 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.txt text eol=lf
+*.spec text eol=lf
+# Windows tools read these best with CRLF
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+# binary
+*.xlsx binary
+*.docx binary
+*.ico binary
+*.png binary
+*.bmp binary

@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# build output
+WSPStaff/build/
+WSPStaff/dist/
+WSPStaff/Output/
+
+# personal data – real staff lists and databases never go into the repository
+EmployeeDetails*.xlsx
+*Staff*List*.xlsx
+!WSPStaff/samples/Sample staff list.xlsx
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+WSP Staff Documents/
+WSP Staff Backups/
+WSP Staff Letter Templates/
+
+# code-signing certificates
+*.pfx
+*.p12
+
+# temporary files (Word / Excel lock files, partial writes)
+~$*
+*.part
+*.tmp

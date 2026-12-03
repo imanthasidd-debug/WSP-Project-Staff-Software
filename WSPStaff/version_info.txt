@@ -1,0 +1,17 @@
+# Template: the build fills %VERSION% / %VERSION_TUPLE% from VERSION in wspstaff/theme.py (the only place to change it)
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=(%VERSION_TUPLE%), prodvers=(%VERSION_TUPLE%), mask=0x3f, flags=0x0,
+                    OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('CompanyName', 'National Water Supply & Drainage Board'),
+      StringStruct('FileDescription', 'WSP Project Staff Management System'),
+      StringStruct('FileVersion', '%VERSION%'),
+      StringStruct('InternalName', 'WSP Project Staff'),
+      StringStruct('LegalCopyright', 'NWSDB'),
+      StringStruct('OriginalFilename', 'WSP Project Staff.exe'),
+      StringStruct('ProductName', 'WSP Project Staff Management System'),
+      StringStruct('ProductVersion', '%VERSION%')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)

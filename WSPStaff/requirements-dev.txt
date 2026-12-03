@@ -1,0 +1,6 @@
+-r requirements.txt
+# build and test tools (pinned so every build is reproducible)
+pyinstaller==6.22.3
+pillow==13.0.0
+pytest==9.1.1
+pyflakes==4.1.0

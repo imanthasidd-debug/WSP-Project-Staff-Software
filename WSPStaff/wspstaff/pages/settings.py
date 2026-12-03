@@ -1,0 +1,464 @@
+"""Data & Settings: database location, backups, import, rules, letter head and signature, users and
+authority levels, the audit log and About."""
+from __future__ import annotations
+
+import glob
+import os
+import shutil
+from datetime import datetime
+
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLineEdit, QPlainTextEdit, QSpinBox,
+                               QTabWidget, QVBoxLayout, QWidget)
+
+from .. import letters, logic, runtime, theme
+from ..dialogs import FormGrid, ResetPasswordDialog, UserEditDialog, ask, error, info
+from ..widgets import Card, DataTable, icon_button, scroll_page
+from . import Page, label, search_box
+
+RULE_FIELDS = [
+    ("age_limit", "Age limit (years)", 50, 70, "Contracts should not run past the day before this birthday."),
+    ("warn_days", "Show contracts ending within (days)", 30, 365, "'Expiring soon' on the dashboard and lists."),
+    ("urgent_days", "Urgent when ending within (days)", 7, 120, "'Expires ≤ N days' – shown in orange."),
+    ("default_months", "Default extension period (months)", 1, 60, "Suggested period for new extensions."),
+]
+RULE_FLAGS = [
+    ("cap_to_project", "Stop suggested periods at the project closing date"),
+    ("block_age_limit", "Do not allow extensions past the age limit (otherwise only a warning)"),
+    ("require_recommendation", "Requests need a recommendation (level 3) before approval (level 4)"),
+    ("separation_of_duties", "The officer who prepared or recommended a request cannot approve it"),
+]
+
+
+class SettingsPage(Page):
+    def __init__(self, main):
+        super().__init__(main)
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.lay.addWidget(self.tabs, 1)
+        self._data_tab()
+        self._rules_tab()
+        self._letters_tab()
+        self._users_tab()
+        self._audit_tab()
+        self._about_tab()
+
+    # ================================================================== data
+    def _data_tab(self):
+        outer, _sa, _b, lay = scroll_page(margins=(0, 12, 8, 8))
+        c = Card("Database", "All staff, projects, approvals, requests and users are kept in one file. Put it on a "
+                 "shared office folder so the whole section works on the same data; documents and backups are kept "
+                 "in folders next to it.")
+        self.db_lbl = label("", "Muted")
+        self.db_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        c.lay.addWidget(self.db_lbl)
+        row = QHBoxLayout()
+        self.b_db_open = icon_button("Open another database…", "open")
+        self.b_db_open.clicked.connect(self._open_db)
+        self.b_db_move = icon_button("Move to a shared folder…", "folder")
+        self.b_db_move.clicked.connect(self._move_db)
+        self.b_db_new = icon_button("New empty database…", "add")
+        self.b_db_new.clicked.connect(self._new_db)
+        self.b_db_folder = icon_button("Open data folder", "folder")
+        self.b_db_folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.main.db.folder)))
+        for b in (self.b_db_open, self.b_db_move, self.b_db_new, self.b_db_folder):
+            row.addWidget(b)
+        row.addStretch(1)
+        c.lay.addLayout(row)
+        lay.addWidget(c)
+
+        c = Card("Import", "Add or update staff from an Excel staff list (EmployeeDetails layout or similar headings). "
+                 "You see a preview before anything changes.")
+        row = QHBoxLayout()
+        self.b_import = icon_button("Import Excel staff list…", "import", primary=True)
+        self.b_import.clicked.connect(lambda: self.main.import_excel())
+        row.addWidget(self.b_import)
+        row.addStretch(1)
+        c.lay.addLayout(row)
+        self.import_card = c
+        lay.addWidget(c)
+
+        c = Card("Backups", "A backup is made automatically each day when the program closes (the last 14 are kept, "
+                 "in 'WSP Staff Backups' next to the database). Copy a backup to another drive regularly.")
+        self.bak_lbl = label("", "Muted")
+        c.lay.addWidget(self.bak_lbl)
+        row = QHBoxLayout()
+        self.b_bak = icon_button("Back up now…", "save")
+        self.b_bak.clicked.connect(self._backup)
+        self.b_restore = icon_button("Restore from a backup…", "history", danger=True)
+        self.b_restore.clicked.connect(self._restore)
+        self.b_bak_folder = icon_button("Open backups folder", "folder")
+        self.b_bak_folder.clicked.connect(self._open_backups)
+        for b in (self.b_bak, self.b_restore, self.b_bak_folder):
+            row.addWidget(b)
+        row.addStretch(1)
+        c.lay.addLayout(row)
+        lay.addWidget(c)
+
+        c = Card("Program updates", f"Put new '{theme.APP_SHORT.replace('WSP Staff', 'WSP Project Staff')} Setup x.y.z.exe' "
+                 "files in a shared folder; every PC checks it at start-up and offers the update.")
+        g = FormGrid(1)
+        self.upd_folder = QLineEdit()
+        self.upd_folder.setPlaceholderText(r"e.g. \\server\HR\WSP Staff\Updates")
+        g.add("Update folder", self.upd_folder)
+        c.lay.addLayout(g)
+        row = QHBoxLayout()
+        self.b_upd_browse = icon_button("Choose…", "folder")
+        self.b_upd_browse.clicked.connect(self._choose_update_folder)
+        self.b_upd_save = icon_button("Save", "save")
+        self.b_upd_save.clicked.connect(self._save_update_folder)
+        b = icon_button("Check now", "update")
+        b.clicked.connect(lambda: self.main.check_updates(quiet=False))
+        for w in (self.b_upd_browse, self.b_upd_save, b):
+            row.addWidget(w)
+        row.addStretch(1)
+        c.lay.addLayout(row)
+        self.update_card = c
+        lay.addWidget(c)
+        lay.addStretch(1)
+        self.tabs.addTab(outer, "Data && backups")
+
+    def _open_db(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open database", self.main.db.folder, "WSP Staff database (*.db)")
+        if not path:
+            return
+        try:
+            self.main.db.check_file(path)
+        except Exception as e:  # noqa: BLE001
+            error(self, "Not a WSP Staff database", e)
+            return
+        self.main.open_database(path)
+
+    def _new_db(self):
+        path, _ = QFileDialog.getSaveFileName(self, "New empty database", os.path.join(self.main.db.folder, "WSP Staff.db"),
+                                              "WSP Staff database (*.db)")
+        if not path:
+            return
+        if os.path.exists(path):
+            info(self, "File exists", "Choose a new file name – an existing database is never overwritten.", kind="warning")
+            return
+        self.main.open_database(path)
+
+    def _move_db(self):
+        folder = QFileDialog.getExistingDirectory(self, "Choose the shared folder for the data")
+        if not folder:
+            return
+        db = self.main.db
+        dest = os.path.join(folder, os.path.basename(db.path))
+        if os.path.abspath(dest) == os.path.abspath(db.path):
+            return
+        if os.path.exists(dest):
+            if ask(self, "A database is already there", f"<b>{dest}</b> already exists. Open it instead of copying "
+                   "yours there?", yes="Open it"):
+                self.main.open_database(dest)
+            return
+        if not ask(self, "Move to shared folder", f"Copy the database, its documents and letter formats to "
+                   f"<b>{folder}</b> and use it from there?<br><br>Then point the other PCs to the same file with "
+                   "<b>Open another database</b>. The present copy is kept as it is.", yes="Copy and switch"):
+            return
+        try:
+            db.backup_to(dest)
+            for sub in (os.path.basename(db.documents_dir), os.path.basename(db.templates_dir)):
+                src = os.path.join(db.folder, sub)
+                if os.path.isdir(src):
+                    shutil.copytree(src, os.path.join(folder, sub), dirs_exist_ok=True)
+        except Exception as e:  # noqa: BLE001
+            error(self, "Copy failed", e)
+            return
+        self.main.open_database(dest)
+
+    def _backup(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Back up database",
+                                              os.path.join(os.path.expanduser("~"), "Documents",
+                                                           f"WSP Staff backup {datetime.now():%Y-%m-%d %H%M}.db"),
+                                              "Database (*.db)")
+        if not path:
+            return
+        try:
+            self.main.db.backup_to(path)
+        except Exception as e:  # noqa: BLE001
+            error(self, "Backup failed", e)
+            return
+        self.main.toast("Backup saved")
+
+    def _restore(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Restore from backup", self.main.db.backups_dir, "Database (*.db)")
+        if not path:
+            return
+        if not ask(self, "Restore", f"Replace <b>all</b> data with the backup<br><code>{os.path.basename(path)}</code>?"
+                   "<br><br>The present data is saved first as a safety copy in the backups folder. Other users "
+                   "should close the program first. Documents are not changed.", yes="Restore", danger=True):
+            return
+        try:
+            safety = self.main.db.restore_from(path)
+        except Exception as e:  # noqa: BLE001
+            error(self, "Restore failed", e)
+            return
+        info(self, "Restored", f"The data was restored. The previous data was saved as<br><code>{safety}</code>",
+             kind="success")
+        self.main.reload()
+
+    def _open_backups(self):
+        os.makedirs(self.main.db.backups_dir, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.main.db.backups_dir))
+
+    def _choose_update_folder(self):
+        f = QFileDialog.getExistingDirectory(self, "Update folder")
+        if f:
+            self.upd_folder.setText(f)
+            self._save_update_folder()
+
+    def _save_update_folder(self):
+        self.main.db.set_meta("update_folder", self.upd_folder.text().strip())
+        self.main.db.audit("Update folder set", "settings", None, self.upd_folder.text().strip())
+        self.main.toast("Update folder saved")
+
+    # ================================================================== rules
+    def _rules_tab(self):
+        outer, _sa, _b, lay = scroll_page(margins=(0, 12, 8, 8))
+        c = Card("Contract and extension rules", "Used by the dashboard, the alerts and the checks on every extension "
+                 "request. Set them to match the current MSD / DMS and NWSDB circulars.")
+        g = FormGrid(1)
+        self.rule_w = {}
+        for k, lbl, lo, hi, tip in RULE_FIELDS:
+            s = QSpinBox()
+            s.setRange(lo, hi)
+            s.setMaximumWidth(120)
+            self.rule_w[k] = g.add(lbl, s, tip=tip)
+        for k, lbl in RULE_FLAGS:
+            self.rule_w[k] = g.add("", QCheckBox(lbl))
+        c.lay.addLayout(g)
+        row = QHBoxLayout()
+        self.b_rules = icon_button("Save rules", "save", primary=True)
+        self.b_rules.clicked.connect(self._save_rules)
+        row.addWidget(self.b_rules)
+        row.addStretch(1)
+        c.lay.addLayout(row)
+        lay.addWidget(c)
+        lay.addStretch(1)
+        self.tabs.addTab(outer, "Rules")
+
+    def _save_rules(self):
+        r = {}
+        for k, w in self.rule_w.items():
+            r[k] = w.value() if isinstance(w, QSpinBox) else (1 if w.isChecked() else 0)
+        try:
+            self.main.db.set_rules(r)
+        except Exception as e:  # noqa: BLE001
+            error(self, "Rules not saved", e)
+            return
+        self.main.reload()
+        self.main.toast("Rules saved")
+
+    # ================================================================== letters
+    def _letters_tab(self):
+        outer, _sa, _b, lay = scroll_page(margins=(0, 12, 8, 8))
+        c = Card("Letter head and signature", "Filled into every letter ({{office_name}}, {{signatory_name}} …). The "
+                 "Word formats themselves are managed in Letters → Letter formats.")
+        g = FormGrid(1)
+        self.let_w = {}
+        for k, lbl in (("letter_office_name", "Office name"), ("letter_office_sub", "Division / office"),
+                       ("letter_office_address", "Address / telephone"), ("letter_signatory_name", "Signing officer"),
+                       ("letter_signatory_designation", "Signing officer's designation"),
+                       ("letter_signatory_for", "Signs for (e.g. for General Manager)"),
+                       ("letter_copies_to", "Copies to"), ("letter_prefix", "Letter number prefix")):
+            w = QPlainTextEdit() if k in ("letter_copies_to", "letter_office_address") else QLineEdit()
+            if isinstance(w, QPlainTextEdit):
+                w.setFixedHeight(70)
+            self.let_w[k] = g.add(lbl, w)
+        self.let_w["letter_prefix"].setToolTip("Letter numbers are PREFIX/TYPE/YEAR/NNNN, e.g. WSP/HRO/EXT/2026/0001")
+        c.lay.addLayout(g)
+        row = QHBoxLayout()
+        self.b_let = icon_button("Save", "save", primary=True)
+        self.b_let.clicked.connect(self._save_letters)
+        b2 = icon_button("Letter formats…", "mail")
+        b2.clicked.connect(self._go_formats)
+        row.addWidget(self.b_let)
+        row.addWidget(b2)
+        row.addStretch(1)
+        c.lay.addLayout(row)
+        lay.addWidget(c)
+        lay.addStretch(1)
+        self.tabs.addTab(outer, "Letters")
+
+    def _save_letters(self):
+        db = self.main.db
+        for k, w in self.let_w.items():
+            db.set_meta(k, (w.toPlainText() if isinstance(w, QPlainTextEdit) else w.text()).strip(), commit=False)
+        db.audit("Letter settings changed", "settings", None, "", commit=False)
+        db.conn.commit()
+        self.main.toast("Letter settings saved")
+
+    def _go_formats(self):
+        self.main.go("letters")
+        self.main.pages["letters"].tabs.setCurrentIndex(1)
+
+    # ================================================================== users
+    def _users_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 12, 0, 0)
+        self.me_lbl = label("", "Muted")
+        lay.addWidget(self.me_lbl)
+        row = QHBoxLayout()
+        self.b_u_add = icon_button("Add user", "addperson", primary=True)
+        self.b_u_add.clicked.connect(lambda: self._edit_user(None))
+        self.b_u_edit = icon_button("Edit…", "edit")
+        self.b_u_edit.clicked.connect(lambda: self._edit_user(self._sel_user()))
+        self.b_u_pw = icon_button("Reset password…", "key")
+        self.b_u_pw.clicked.connect(self._reset_pw)
+        self.b_u_me = icon_button("Change my password…", "lock")
+        self.b_u_me.clicked.connect(lambda: self.main.change_password())
+        for b in (self.b_u_add, self.b_u_edit, self.b_u_pw):
+            row.addWidget(b)
+        row.addStretch(1)
+        row.addWidget(self.b_u_me)
+        lay.addLayout(row)
+        self.users = DataTable([("username", "User name", "text"), ("full_name", "Full name", "text"),
+                                ("designation", "Designation", "text"), ("_role", "Authority level", "text"),
+                                ("_scope", "Projects", "text"), ("_active", "Status", "chip"),
+                                ("last_login", "Last sign-in", "text")], table_id="users", multi=False,
+                               widths={"_role": 230, "_scope": 260})
+        self.users.activated.connect(self._edit_user)
+        self.users.selection_changed.connect(self._user_buttons)
+        lay.addWidget(self.users, 1)
+        roles = "<br>".join(f"<b>Level {k} – {v}:</b> {logic.ROLE_HELP[k]}" for k, v in logic.ROLES.items())
+        lay.addWidget(label(roles, "Muted"))
+        self.tabs.addTab(w, "Users && access")
+
+    def _sel_user(self):
+        s = self.users.selected_rows()
+        return s[0] if s else None
+
+    def _user_buttons(self):
+        ok = bool(self._sel_user()) and self.main.can("users")
+        self.b_u_edit.setEnabled(ok)
+        self.b_u_pw.setEnabled(ok)
+
+    def _edit_user(self, u):
+        if not self.main.can("users"):
+            return
+        if UserEditDialog(self.main, u).exec():
+            self.refresh()
+            self.main.toast("User saved")
+
+    def _reset_pw(self):
+        u = self._sel_user()
+        if u and ResetPasswordDialog(self.main, u).exec():
+            self.main.toast(f"Password of {u['username']} reset")
+
+    # ================================================================== audit
+    def _audit_tab(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 12, 0, 0)
+        row = QHBoxLayout()
+        self.a_search = search_box("Search user, action, details…")
+        self.a_search.textChanged.connect(lambda t: self.audit.proxy.set_text(t))
+        row.addWidget(self.a_search, 2)
+        self.a_views = QCheckBox("Show 'viewed' entries")
+        self.a_views.toggled.connect(self._audit_filter)
+        row.addWidget(self.a_views)
+        row.addStretch(1)
+        b = icon_button("Reload", "refresh")
+        b.clicked.connect(self._load_audit)
+        row.addWidget(b)
+        lay.addLayout(row)
+        self.audit = DataTable([("ts", "When", "text"), ("user", "User", "text"), ("action", "Action", "text"),
+                                ("entity", "Record", "text"), ("details", "Details", "text")], table_id="audit",
+                               widths={"ts": 150, "action": 200, "entity": 90}, stretch_key="details",
+                               empty_title="Nothing logged", empty_text="")
+        lay.addWidget(self.audit, 1)
+        self.audit_idx = self.tabs.addTab(w, "Audit log")
+
+    def _load_audit(self):
+        rows = self.main.db.list_audit(limit=20000)
+        for r in rows:
+            r["ts"] = (r.get("ts") or "").replace("T", "  ")
+            r["_search"] = " ".join(str(r.get(k) or "") for k in ("user", "action", "entity", "details")).lower()
+        self.audit.set_rows(rows)
+        self._audit_filter()
+
+    def _audit_filter(self, *_):
+        show = self.a_views.isChecked()
+        self.audit.proxy.set_predicate(lambda r: show or r.get("action") != "Viewed")
+
+    # ================================================================== about
+    def _about_tab(self):
+        outer, _sa, _b, lay = scroll_page(margins=(0, 12, 8, 8))
+        c = Card(theme.APP_NAME, f"Version {theme.VERSION} · {theme.ORG_NAME}")
+        self.about_lbl = label("", "Muted")
+        self.about_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        c.lay.addWidget(self.about_lbl)
+        row = QHBoxLayout()
+        b = icon_button("Open log folder", "folder")
+        b.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(runtime.data_dir())))
+        row.addWidget(b)
+        row.addStretch(1)
+        c.lay.addLayout(row)
+        lay.addWidget(c)
+        lay.addStretch(1)
+        self.tabs.addTab(outer, "About")
+
+    # ================================================================== refresh
+    def refresh(self):
+        m, db = self.main, self.main.db
+        admin = m.can("settings")
+        cnt = db.counts()
+        self.db_lbl.setText(f"<b>{db.path}</b><br>{cnt['employees']} staff · {cnt['projects']} projects · "
+                            f"{cnt['extensions']} extension requests · {cnt['cabinet']} Cabinet decisions · "
+                            f"{cnt['circulars']} circulars · {cnt['documents']} documents · {cnt['letters']} letters")
+        for b in (self.b_db_move, self.b_db_new, self.b_restore):
+            b.setVisible(admin)
+        self.import_card.setVisible(m.can("import"))
+        self.update_card.setVisible(admin)
+        self.upd_folder.setText(db.get_meta("update_folder") or "")
+        baks = sorted(glob.glob(os.path.join(db.backups_dir, "*.db")), key=os.path.getmtime)
+        self.bak_lbl.setText(f"{len(baks)} backup(s) in {db.backups_dir}" + (
+            f" · latest {datetime.fromtimestamp(os.path.getmtime(baks[-1])):%d %b %Y %H:%M}" if baks else
+            " · none yet (one is made when the program closes)"))
+        rules = m.rules
+        for k, w in self.rule_w.items():
+            if isinstance(w, QSpinBox):
+                w.setValue(int(rules.get(k, logic.DEFAULT_RULES[k])))
+                w.setEnabled(admin)
+            else:
+                w.setChecked(bool(int(rules.get(k, logic.DEFAULT_RULES[k]))))
+                w.setEnabled(admin)
+        self.b_rules.setVisible(admin)
+        st = letters.letter_settings(db)
+        for k, w in self.let_w.items():
+            (w.setPlainText if isinstance(w, QPlainTextEdit) else w.setText)(st.get(k) or "")
+            w.setReadOnly(not m.can("letter_formats"))
+        self.b_let.setVisible(m.can("letter_formats"))
+        # users
+        names = {p["id"]: p.get("short_name") or p["name"] for p in m.projects_all}
+        from ..db import scope_ids
+        if m.can("users"):
+            users = db.list_users()
+        else:
+            users = [u for u in db.list_users() if u["id"] == m.user.get("id")]
+        for u in users:
+            u["_role"] = f"Level {u['level']} – {logic.ROLES.get(u['level'], '')}"
+            ids = scope_ids(u.get("scope"))
+            u["_scope"] = "All projects" if not ids or u["level"] >= 5 else ", ".join(names.get(i, str(i)) for i in ids)
+            u["_active"] = "Active" if u.get("active") else "Withdrawn"
+            u["last_login"] = (u.get("last_login") or "").replace("T", " ")[:16]
+        self.users.set_rows(users)
+        self.b_u_add.setVisible(m.can("users"))
+        self.b_u_edit.setVisible(m.can("users"))
+        self.b_u_pw.setVisible(m.can("users"))
+        self._user_buttons()
+        lvl = m.level
+        self.me_lbl.setText(f"You are signed in as <b>{m.user.get('full_name') or m.user_name()}</b> – Level {lvl} "
+                            f"({logic.ROLES.get(lvl)}). " + ("" if m.can("users") else
+                                                            "Only the System Administrator manages users."))
+        self.tabs.setTabVisible(self.audit_idx, m.can("audit"))
+        if m.can("audit"):
+            self._load_audit()
+        self.about_lbl.setText(
+            f"For the {theme.ORG_NAME} – Water Supply Projects: project staff records, contract extensions with "
+            "recommendation and approval by authority level, Cabinet decisions, MSD / DMS circulars, letters and "
+            f"notifications.<br><br><b>Database:</b> {db.path}<br><b>Program data and log:</b> {runtime.data_dir()}"
+            f"<br><b>Signed in:</b> {m.user_name()} (Level {lvl})")

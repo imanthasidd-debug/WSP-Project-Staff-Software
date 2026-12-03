@@ -1,0 +1,189 @@
+"""`WSP Project Staff.exe --selftest [report.txt]` – checks a built program without anyone at the screen:
+creates a throw-away database, imports a small staff list, runs an extension through the whole workflow,
+fills every built-in letter format and opens every page off-screen. Exit code 0 = all good. Used by the
+Windows build pipeline and handy for IT after installing on a new PC."""
+from __future__ import annotations
+
+import faulthandler
+import os
+import shutil
+import sys
+import tempfile
+import traceback
+
+TIME_LIMIT = 300  # seconds; a hang is reported with a stack dump instead of blocking the build for ever
+
+
+def run_selftest(report: str | None = None) -> int:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    lines, ok = [], True
+    # the report is written as the test goes, so a crash or hang still shows how far it got
+    out = open(report, "w", encoding="utf-8") if report else None  # noqa: SIM115
+
+    def emit(text):
+        lines.append(text)
+        if out:
+            out.write(text + "\n")
+            out.flush()
+
+    if out:
+        faulthandler.enable(out)
+        limit = int(os.environ.get("WSPSTAFF_SELFTEST_TIMEOUT") or TIME_LIMIT)
+        faulthandler.dump_traceback_later(limit, exit=True, file=out)
+
+    def step(name, fn):
+        nonlocal ok
+        if out:
+            out.write(f"..    {name}\n")
+            out.flush()
+        try:
+            popups.clear()
+            fn()
+            if popups:
+                raise AssertionError("unexpected message: " + " | ".join(popups))
+            emit(f"OK    {name}")
+        except Exception:  # noqa: BLE001
+            ok = False
+            emit(f"FAIL  {name}\n{traceback.format_exc()}")
+
+    tmp = tempfile.mkdtemp(prefix="wspstaff_selftest_")
+    os.environ["WSPSTAFF_SETTINGS"] = "WSPStaffSelfTest"
+    state = {}
+
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+
+    # Nobody is at the screen: a message box that pops up (an error the program caught and showed) is closed
+    # straight away and counted as a failure, instead of waiting for a click that never comes.
+    popups = []
+
+    def close_popups():
+        from .dialogs import MessageDialog
+        w = app.activeModalWidget()
+        if isinstance(w, MessageDialog):
+            text = " ".join(lb.text() for lb in w.findChildren(QLabel) if lb.text() and len(lb.text()) > 2)
+            popups.append(f"{w.windowTitle()}: {text[:400]}")
+            w._pick("cancel")
+
+    watchdog = QTimer()
+    watchdog.timeout.connect(close_popups)
+    watchdog.start(200)
+
+    def db_and_users():
+        from .db import Database
+        db = Database(os.path.join(tmp, "WSP Staff.db"))
+        db.save_user({"username": "admin", "full_name": "Admin", "level": 5}, "Admin#2026x", first_admin=True)
+        assert db.verify_user("admin", "Admin#2026x")[0]
+        for n, lv in (("deo", 2), ("pd", 3), ("agm", 4)):
+            db.save_user({"username": n, "full_name": n, "level": lv}, "Pass#2026x")
+        state["db"] = db
+
+    def import_list():
+        import openpyxl
+        from . import importer
+        p = os.path.join(tmp, "list.xlsx")
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(["EmpNumber", "EmpName", "DesignationName", "NIC", "DOB", "CostCenterCode", "CostCenterName",
+                   "PMUorO&M", "DutyReportDate", "ExpecteProjectClosingDate"])
+        ws.append([9900001, "A TEST", "Engineer (Civil)", "199012345678", None, 9001, "Test WSP", "PMU",
+                   "2024-01-01", "2026-12-31"])
+        ws.append([9900002, "B TEST", "Clerk/Typist", "855012345V", None, 9001, "Test WSP", "PMU",
+                   "2023-03-01", "2026-12-31"])
+        wb.save(p)
+        res = importer.apply(state["db"], importer.analyse(state["db"], importer.read_workbook(p)))
+        assert res["new"] == 2, res
+
+    def workflow():
+        db = state["db"]
+        eid = db.find_employee(emp_no="9900001")["id"]
+        db.verify_user("deo", "Pass#2026x")
+        xid = db.create_extension({"employee_id": eid, "start_date": "2027-01-01", "end_date": "2027-12-31"})
+        db.act_extension(xid, "submit")
+        db.verify_user("pd", "Pass#2026x")
+        db.act_extension(xid, "recommend")
+        db.verify_user("agm", "Pass#2026x")
+        assert db.act_extension(xid, "approve")["status"] == "Approved"
+        assert db.get_employee(eid)["contract_end"] == "2027-12-31"
+        db.verify_user("admin", "Admin#2026x")
+
+    def letter_formats():
+        from . import letters
+        db = state["db"]
+        emp = db.find_employee(emp_no="9900001")
+        for t in letters.LETTER_TYPES:
+            src = letters.builtin_template(t, tmp)
+            vals = letters.context(db, emp, db.get_project(emp["project_id"]))
+            out = letters.fill(src, os.path.join(tmp, f"out {t}.docx"), vals)
+            assert not letters.scan_placeholders(out)
+
+    def excel_reports():
+        from . import exporter, logic
+        db = state["db"]
+        emps = [logic.enrich(e, logic.to_date("2026-12-01"), db.rules(), {p["id"]: p for p in db.list_projects()})
+                for e in db.list_employees()]
+        exporter.export_table(os.path.join(tmp, "list.xlsx"), "Test", [("name", "Name", "text")], emps)
+        exporter.project_summary(os.path.join(tmp, "summary.xlsx"), emps, {p["id"]: p for p in db.list_projects()})
+
+    def windows():
+        from . import theme
+        from .app import PAGES, MainWindow
+        theme.apply("light")
+        app.setStyleSheet(theme.QSS)
+
+        class _Ctrl:
+            def rebuild(self, mode=None): pass
+            def sign_out(self): pass
+            def switch_database(self, new): pass
+        db = state["db"]
+        u, _ = db.verify_user("admin", "Admin#2026x")
+        w = MainWindow(_Ctrl(), db, u)
+        w.show()
+        for key, *_ in PAGES:
+            w.go(key)
+            app.processEvents()
+        from .employee_dialog import EmployeeDialog
+        from .extension_dialog import ExtensionDialog
+        from .letter_dialog import LetterDialog
+        eid = db.find_employee(emp_no="9900002")["id"]
+        for d in (EmployeeDialog(w, eid), EmployeeDialog(w, None), ExtensionDialog(w, None, eid),
+                  LetterDialog(w, eid, "Service letter")):
+            d.show()
+            app.processEvents()
+            d.done(0)
+        w.rebuilding = True
+        w.close()
+
+    for name, fn in (("database and users", db_and_users), ("Excel import", import_list),
+                     ("extension workflow", workflow), ("letter formats (Word)", letter_formats),
+                     ("Excel reports", excel_reports), ("windows and pages", windows)):
+        if "db" not in state and name != "database and users":
+            emit(f"SKIP  {name}")
+            continue
+        step(name, fn)
+    watchdog.stop()
+    try:
+        state["db"].close()
+    except Exception:  # noqa: BLE001
+        pass
+    try:  # remove the throw-away settings key (registry on Windows) so nothing is left behind on the PC
+        from PySide6.QtCore import QSettings
+        from .widgets import SETTINGS
+        if SETTINGS[1] == "WSPStaffSelfTest":
+            QSettings(*SETTINGS).clear()
+    except Exception:  # noqa: BLE001
+        pass
+    shutil.rmtree(tmp, ignore_errors=True)
+    result = f"RESULT: {'PASSED' if ok else 'FAILED'}"
+    text = "\n".join(lines) + f"\n\n{result}\n"
+    if out:
+        faulthandler.cancel_dump_traceback_later()
+        faulthandler.disable()
+        out.write(f"\n{result}\n")
+        out.close()
+    try:
+        print(text)
+    except Exception:  # noqa: BLE001  (no console in the windowed exe)
+        pass
+    return 0 if ok else 1
