@@ -33,8 +33,9 @@ a = Analysis(
     binaries=[],
     # python-docx needs its default document / style templates. It finds the header and footer ones through
     # "docx/parts/../templates", so the docx/parts folder must exist on disk as well (one small file keeps it).
+    # assets/circulars: the circular texts and their scanned originals for the "Circular texts" reader
     datas=[("assets/WSPStaff.ico", "assets"), ("assets/letterhead_wsp.png", "assets"),
-           ("assets/letterhead_nwsdb.png", "assets"),
+           ("assets/letterhead_nwsdb.png", "assets"), ("assets/circulars", "assets/circulars"),
            (os.path.join(os.path.dirname(docx.__file__), "parts", "__init__.py"), "docx/parts")]
     + collect_data_files("docx"),
     hiddenimports=["docx", "lxml.etree", "lxml._elementpath"],

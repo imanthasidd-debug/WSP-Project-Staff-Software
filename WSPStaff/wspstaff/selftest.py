@@ -121,6 +121,15 @@ def run_selftest(report: str | None = None) -> int:
             out = letters.fill(src, os.path.join(tmp, f"out {t}.docx"), vals)
             assert not letters.scan_placeholders(out)
 
+    def circular_texts():
+        from . import circulars
+        docs = circulars.load_all()
+        assert len(docs) == len(circulars.FILES), "a circular text is missing"
+        for d in docs:
+            assert os.path.exists(d.pdf_path), f"scanned original missing: {d.meta.get('pdf')}"
+            assert circulars.document_html(d)
+        assert circulars.search(docs, "overtime"), "search found nothing"
+
     def excel_reports():
         from . import exporter, logic
         db = state["db"]
@@ -146,6 +155,9 @@ def run_selftest(report: str | None = None) -> int:
         for key, *_ in PAGES:
             w.go(key)
             app.processEvents()
+        w.go("library")
+        w.pages["library"].show_circular_texts("overtime")
+        app.processEvents()
         from .employee_dialog import EmployeeDialog
         from .extension_dialog import ExtensionDialog
         from .letter_dialog import LetterDialog
@@ -160,6 +172,7 @@ def run_selftest(report: str | None = None) -> int:
 
     for name, fn in (("database and users", db_and_users), ("Excel import", import_list),
                      ("extension workflow", workflow), ("letter formats (Word)", letter_formats),
+                     ("circular texts", circular_texts),
                      ("Excel reports", excel_reports), ("windows and pages", windows)):
         if "db" not in state and name != "database and users":
             emit(f"SKIP  {name}")

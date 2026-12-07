@@ -6,7 +6,7 @@ project staff member and handles their contracts. It covers:
 - extension requests, which go through submit → recommend → approve
 - Cabinet decisions on each project's period
 - the cadre approved by MSD / DMS
-- the circulars that apply
+- the circulars that apply, with the full text of MSD Circular 02/2026 and PA Circular 10/2025 to search
 - the letters issued to each staff member
 
 Each user signs in with their own name and password. What they can do depends on their **authority level**.
@@ -15,11 +15,11 @@ Each user signs in with their own name and password. What they can do depends on
 
 ## 1. Installing
 
-1. Get `WSP Project Staff Setup x.y.z.exe`. See section 10 for where the build comes from.
+1. Get `WSP Project Staff Setup x.y.z.exe`. See section 12 for where the build comes from.
 2. Double-click it. **No administrator rights are needed.** The program installs for the signed-in Windows user
    in `%LOCALAPPDATA%\Programs\NWSDB\WSP Project Staff`.
 3. Windows may show **"Windows protected your PC"**. This appears because the build is not code-signed yet.
-   Click **More info → Run anyway**. NWSDB IT can remove this message by signing the build (section 10).
+   Click **More info → Run anyway**. NWSDB IT can remove this message by signing the build (section 12).
 
 Requirements: Windows 10 or 11, 64-bit. Microsoft Word, or another program that opens `.docx` files, is needed to
 print letters.
@@ -234,7 +234,45 @@ Fields used by particular letter types:
 If a field has no value, the letter shows `……………………` so it can be completed by hand. The exceptions are the
 office sub-heading, address, "for", copies and prepared-by fields, which are left out entirely.
 
-## 8. Notifications
+## 8. Circular texts
+
+**Approvals & Circulars → Circular texts** holds the full text of two circulars. The text is built into the
+program, so it works without the database or a network:
+
+- **Management Services Circular No. 02/2026** – Implementation Modality and Human Resource Utilization for
+  Development Projects. This includes Annexure 01 (basic qualifications by category and project cost) and
+  Annexure 02 (salary scales).
+- **Public Administration Circular No. 10/2025** – Revision of Salaries of the Public Service. This includes
+  Schedule I (salary codes of each service and post) and Schedule II (the 2025 salary structure and scales).
+
+How to use it:
+
+- **Search.** Type in the search box to list every section with all of your words. Part of a word is enough, so
+  "retire" also finds "retirement". If the whole text you typed appears as written (for example a salary code
+  such as `MN 7-2025`), only those sections are listed. You can also type a section number such as `2.2.9`.
+  Numbers match with or without commas (`61880` or `61,880`). Words of a heading count for every section under
+  it, so "engineer qualifications" finds the engineer categories of Annexure 01. Matches are highlighted. In a
+  long table only the matching rows are shown.
+- **Topic.** Pick a topic, such as *Overtime and holiday pay* or *Contracts, renewal and extension*, to see every
+  provision on it from both circulars on one page. Topics can be combined with a search.
+- **Circular.** Choose one circular to search it alone and see its full contents.
+- **Contents.** Click any section on the left to read it in place in the whole circular. While searching, the
+  contents show only the sections found and the headings above them.
+- **Open original PDF** opens the scanned circular. The page number of each section is shown next to it, so the
+  original can be checked.
+
+Everything in the reader is the circular's own wording, with three exceptions, all of them marked:
+
+- headings in *grey italics* are captions added to make the contents easier to scan
+- boxed **notes** explain the layout
+- a few obvious spelling slips in Schedule I are corrected
+
+The Sinhala and Tamil columns of Schedules I and II are only in the PDF.
+
+To add another circular later, IT can type it into `assets/circulars` in the same format and list it in
+`wspstaff/circulars.py`. The format is described at the top of that file.
+
+## 9. Notifications
 
 The bell at the top right shows unread notifications. New ones also appear as a Windows notification; untick
 **Windows pop-ups** in the bell panel to turn that off. Each user sees only what concerns their level and
@@ -250,7 +288,7 @@ projects. Clicking a notification opens the record.
 | A project closes within 90 days (a Cabinet decision is needed to extend) | Level 2 and above |
 | A new appointment, Cabinet decision or circular is recorded | Level 2 and above |
 
-## 9. Backups and safety
+## 10. Backups and safety
 
 - A backup is made **every day** when the program closes. The last 14 are kept in `WSP Staff Backups`.
   **Back up now…** makes one at any time.
@@ -258,7 +296,7 @@ projects. Clicking a notification opens the record.
 - Ask IT to include the shared folder in the server's normal backups.
 - The program log is in `%LOCALAPPDATA%\WSP Project Staff\WSP Staff.log`. Send it to IT if something goes wrong.
 
-## 10. Program updates
+## 11. Program updates
 
 1. Put a new `WSP Project Staff Setup x.y.z.exe` in a shared *update folder*.
 2. Set the folder under **Data & Settings → Data & backups → Program updates**.
@@ -266,7 +304,7 @@ projects. Clicking a notification opens the record.
 Each PC then offers the update at start-up. The update keeps the database, documents and settings. Uninstalling
 also leaves them in place.
 
-## 11. Building the program (IT)
+## 12. Building the program (IT)
 
 ### On GitHub
 Every push builds the installer automatically on a clean Windows machine (`.github/workflows/build-windows.yml`).

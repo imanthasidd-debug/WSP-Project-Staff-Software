@@ -1,5 +1,6 @@
 """Approvals & Circulars: Cabinet decisions on the projects, and MSD / DMS, Treasury and NWSDB circulars,
-each with its documents (PDF scans) and the projects it applies to."""
+each with its documents (PDF scans) and the projects it applies to; and the searchable full text of the
+circulars built into the program (Circular texts)."""
 from __future__ import annotations
 
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
@@ -8,6 +9,7 @@ from .. import logic
 from ..dialogs import ask, error
 from ..widgets import DataTable, icon_button
 from . import Page, fill_combo, search_box
+from .circular_reader import CircularReader
 
 CAB_COLS = [("ref_no", "Decision No.", "text"), ("decision_date", "Date", "date"), ("_project", "Project", "text"),
             ("subject", "Subject", "text"), ("approved_until", "Project period until", "date"),
@@ -88,6 +90,12 @@ class LibraryPage(Page):
         self.circ.selection_changed.connect(self._buttons)
         l2.addWidget(self.circ, 1)
         self.tabs.addTab(w2, "Circulars")
+
+        # the full text of the built-in circulars
+        self.reader = CircularReader(main)
+        i = self.tabs.addTab(self.reader, "Circular texts")
+        self.tabs.setTabToolTip(i, "Read and search the full text of MSD Circular 02/2026 and Public Administration "
+                                   "Circular 10/2025, built into the program")
         self.tabs.currentChanged.connect(lambda _i: self.main._update_primary() if hasattr(self.main, "_update_primary")
                                          else None)
 
@@ -118,7 +126,17 @@ class LibraryPage(Page):
 
     # API used by the main window and other windows
     def add_current(self):
-        self.open_record("cabinet" if self.tabs.currentIndex() == 0 else "circular", None)
+        if self.tabs.currentIndex() < 2:
+            self.open_record("cabinet" if self.tabs.currentIndex() == 0 else "circular", None)
+
+    def current_search(self):
+        return [self.search, self.c_search, self.reader.search][min(self.tabs.currentIndex(), 2)]
+
+    def show_circular_texts(self, query=""):
+        self.tabs.setCurrentWidget(self.reader)
+        if query:
+            self.reader.search.setText(query)
+            self.reader.apply()
 
     def open_record(self, kind, rid):
         from ..project_dialog import CabinetDialog, CircularDialog

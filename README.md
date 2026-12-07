@@ -10,6 +10,9 @@ the contract staff of water supply projects:
   the age limit, the project closing date, Cabinet decisions and the approved cadre.
 - **Cabinet decisions and MSD / DMS circulars.** Each is kept with its scanned document and the projects it applies
   to. The approved cadre is compared with the staff actually in post.
+- **Circular texts.** The full text of MSD Circular 02/2026 (project staff) and Public Administration Circular
+  10/2025 (2025 salary revision, salary codes and scales) is built in. Search it, filter it by topic, read any
+  section, or open the scanned original.
 - **Letters.** The office's contract extension letter, certificate of service, end of service letter and
   release letter are built in, in Sinhala or English as the office issues them, on the WSP / NWSDB letter head.
   Appointment, foreign travel and other letters use formats the office uploads. Letters are numbered and kept in a

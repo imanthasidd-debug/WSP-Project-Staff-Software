@@ -24,7 +24,7 @@ PAGES = [  # key, label, icon, subtitle, section
     ("staff", "Staff Register", "people", "Every project staff member – search, filter, open and extend", "STAFF"),
     ("extensions", "Contract Extensions", "contract", "Prepare, recommend, approve and issue contract extensions", "STAFF"),
     ("projects", "Projects & Cadre", "project", "Cost centres, project periods, Cabinet decisions and approved cadre", "STAFF"),
-    ("library", "Approvals & Circulars", "library", "Cabinet decisions and MSD / DMS, Treasury and NWSDB circulars", "STAFF"),
+    ("library", "Approvals & Circulars", "library", "Cabinet decisions, circulars, and the searchable text of key circulars", "STAFF"),
     ("letters", "Letters", "mail", "Appointment, extension, service, foreign travel and other letters – register and formats", "STAFF"),
     ("reports", "Reports", "report", "Excel schedules and Word letters for management and audit", "DATA"),
     ("settings", "Data & Settings", "settings", "Import, database, backups, rules, letters, users and audit log", "DATA"),
@@ -463,8 +463,8 @@ class MainWindow(QMainWindow):
                 "library": ("Add", "add", "edit_library"),
                 "dashboard": ("Extend contracts", "contract", "ext_create")}.get(key)
         if key == "library" and "library" in getattr(self, "pages", {}):
-            spec = ("Add Cabinet decision" if self.pages["library"].tabs.currentIndex() == 0 else "Add circular",
-                    "add", "edit_library")
+            tab = self.pages["library"].tabs.currentIndex()
+            spec = (("Add Cabinet decision", "Add circular")[tab], "add", "edit_library") if tab < 2 else None
         if spec and self.can(spec[2]):
             self.b_primary.setText(spec[0])
             self.b_primary.setIcon(glyph_icon(spec[1], "white", 32))
@@ -545,7 +545,7 @@ class MainWindow(QMainWindow):
 
     def _focus_search(self):
         page = self.pages[PAGES[self.stack.currentIndex()][0]]
-        s = getattr(page, "search", None)
+        s = page.current_search() if hasattr(page, "current_search") else getattr(page, "search", None)
         if s is None:
             self.go("staff")
             s = self.pages["staff"].search

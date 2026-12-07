@@ -1,0 +1,778 @@
+id: pa-10-2025
+number: Public Administration Circular No. 10/2025
+short: PA 10/2025
+title: Revision of Salaries of the Public Service as per Budget Proposals 2025
+issued_by: Ministry of Public Administration, Provincial Councils and Local Government
+ref: EST-5/04/PCY/0041
+date: 2025-03-25
+effective: 2025-01-01
+replaces: Salary scales under Public Administration Circular 03/2016 dated 25.02.2016 and subsequent circulars
+addressed_to: Secretaries to Ministries; Chief Secretaries of Provinces; Heads of Departments
+pdf: pa_10_2025.pdf
+====
+@page 1
+# ~~ Introduction
+@tags general, salary
+As declared by budget proposals of 2025, the Government has decided to enforce with effect from 01.01.2025, the salary scales in schedule II conforming to the posts/ services/ service categories in schedule I and the provisions of this circular for the public service in place of the provisions and salary scales applicable to posts/ services/ service categories in terms of public administration circular 3/2016 dated 25.02.2016 and subsequent to that and to pay salaries as per the salary scales indicated in schedule III from 01.04.2025 without payment of any arrears.
+
+# 02 :: Following Allowances have been Included in the New Salary Scales.
+@tags allowances, salary
+i. Monthly Interim allowance of Rs. 2,500 paid as per Public Administration Circular 09/2019 dated 22.04.2019.
+ii. Monthly allowance of Rs. 5,000 paid as per Public Administration Circular 03/2022 dated 13.01.2022.
+
+# 03 :: Conversion of Salary
+@tags conversion, salary
+## 3.1
+Conversion of the salaries from salary scales applicable as at 31.12.2024 to new salary scales of this circular shall be made following step to step basis.
+
+## 3.2
+For the convenience of preparing salary conversions, salary conversion tables are indicated in schedule III of this circular separately for each post/ class/ grade including salary step , which will be given provided that the promotion is not granted to immediate higher post/ class/ grade of the salary scale indicated in schedule II of this circular.
+
+@page 2
+## 3.3
+For the purpose of converting salaries, the salary code and post/ class/ grade applicable under relevant salary scales as at 31.12.2024 shall be identified. Accordingly, the corresponding salary code and post/class/grade indicated in schedule I of this circular shall be identified and the relevant salary conversion table in schedule II shall be selected.
+
+## 3.4
+Accordingly, the officers shall be placed on the salary applicable as per salary step due 01.01.2025 corresponding to the salary step applicable on 31.12.2024 as per the conversion table selected as per 3.3 above. For this purpose, the format of salary conversion indicated as annex I of this circular shall be followed. (Please see example in annex I(a))
+
+## 3.5
+The salary, which is not to be paid and to be paid to the officer as at 01.01.2026, shall be determined on the salary step applicable to the officer as at 31.12.2025 after granting salary increment relevant to the said year as per the salary, on which the officer has been placed on 01.01.2025 as per 3.4 above. The format of salary conversion indicated as annex II of this circular shall be followed for this purpose. (Please see example in annex II(a))
+
+## 3.6
+The Amount unpaid and the amount entitled as at 01.01.2025 and as at 01.01.2026 as per the provisions of this circular until 01.01.2027, on which date the basic salary entitled to the officer is fully paid, are indicated in schedule III of this circular in relation to each salary step of each salary scale.
+
+## 3.7
+According to this circular, the actual payment of salaries begin with effect from 01.04.2025 and the salary of an officer shall be paid according to annex I.
+
+## 3.8 ~~ Calculating the net increase
+The net increase of the salary of an officer shall be calculated as per instructions indicated in the following sub sections. Accordingly the amount to be paid and not to be paid shall be calculated with regard to each year.
+
+### 3.8.1
+The difference between the salary received as at 31.12.2024 and the new salary entitled as at 01.01.2025 corresponding to the above salary of this circular shall be calculated.
+
+### 3.8.2
+The net increase of the salary shall be calculated deducting the monthly interim allowance of Rs 2,500 and monthly allowance of Rs. 5,000 (indicated in para 02 above) from the difference calculated as per 3.8.1 above.
+
+### 3.8.3 ~~ Amount paid in 2025, 2026 and 2027
+From the net increase in salary calculated according to 3.8.2 above, an officer is entitled to Rs. 5,000 and 30% of the amount increased in addition to the said Rs. 5,000 from 01.01.2025, and Rs. 5,000 from the net increase and 65% of the amount increased in addition to the said Rs. 5,000 from 01.01.2026 as per schedule III of this circular, and the total net increase from 01.01.2027.
+
+@page 3
+The salary prepared as per above instructions is actually paid on 01.04.2025. In such a situation, payment should be made corresponding to the salary as at 01.01.2025 according to the salary relevant to the change if a salary of an officer changes between 01.01.2025 and 31.03.2025. If a salary of an officer does not change between 01.01.2025 and 31.03.2025 then he/ she should be paid the salary entitled to as at 01.01.2025. These payments should be made according to schedule III.
+
+The following table shows the monthly amount entitled and monthly unpaid amount out of the net increase.
+
+| Date | From the Net Increase of the Salary: Amount Entitled Monthly | From the Net Increase of the Salary: Monthly Unpaid Amount
+|---|---|---
+| 01.01.2025 | Rs. 5,000/- and 30% from the increase over Rs 5,000/-<br>*i.e.* Rs. 5,000/- + [ (net increase of salary - Rs. 5,000/-) x 30%] | 70% from the value after deducting Rs 5000/- from the net increase of the salary<br>i.e. [(net increase of salary- Rs. 5000/-) x 70%]
+| 01.01.2026 | Rs. 5,000/- and 65% from the increase over Rs. 5,000/-<br>*i.e.* Rs. 5,000/- +[( net increase of salary - Rs. 5,000/-) x 65%] | 35% from the amount received after deducting Rs. 5000/- from the net increase of the salary i.e. [(net increase of salary-Rs. 5000/-) x 35%]
+| 01.01.2027 | Net increase of the salary in full (100%) | -
+
+### 3.8.4
+Salaries, which have been calculated in relation to each post/class/grade of each service category as above, are indicated in schedule III of this circular.
+
+## 3.9 ~~ Annual increments earned in 2025 and 2026
+When paying the annual salary increments earned in 2025 and 2026, the officer shall be placed on the next salary step granting full salary increment on the salary step entitled to the officer as per schedule II of this circular and then the salary shall be paid in relation to the said salary step as per schedule III of this circular.
+
+Accordingly, matters indicated in 4 of annex I or 3 of annex II shall be clearly indicated in form general 185 in relation to each year.
+
+@page 4
+## 3.10 :: Salary paid in the first appointment and promotion
+@tags promotion
+### 3.10.1 ~~ First appointments
+Salary scales indicated in schedule II of this circular shall be made applicable for officers receiving appointments from 01.01.2025 to 01.01.2027 and payment of salary shall be based on the schedule III of this circular.
+
+Officers, who receive appointments during the period from 01.01.2025 to 31.03.2025, shall be paid their salary from 01.04.2025 after preparing salary conversion indicated in annex I in relation to their date of appointment.
+
+### 3.10.2 ~~ Promotions
+When preparing salaries of the officers promoted from 01.01.2025 to 01.01.2027 as per provisions in Section 5, Chapter VII of the Establishments Code, it shall be made based on the salaries indicated in schedule II of this circular and payment of salary shall be based on schedule III of this circular.
+
+Since the officers promoted from 01.01.2025 to 31.03.2025 are paid their relevant salary during that period as per Public Administration Circular 03/2016 dated 25.02.2016 and subsequent circulars, the said salary earned on promotion shall be converted in terms of the applicable salary scales of this circular and the payment shall be made from 01.04.2025 accordingly as per schedule III.
+
+Please see example in annex III of this circular for salary conversion at the time of promotion.
+
+## 3.11 ~~ Increments beyond the maximum of the scale
+Salary increments may have been paid beyond the maximum of the salary scale to the officers, who have reached the maximum of a salary scale, as per Public Administration Circular 06/2006 (XI) dated 16.07.2014, issued on payment of salary increments to officers reaching the maximum of their salary scale, on the approval of the Director General of Establishments or the recommendations of the Salaries and Cadre Commission existed at that time or Public Administration Circular No. 07/2019 dated 08.07.2019. The salary scales indicated in schedule II of this circular shall be extended up to the salary step of new salary scale corresponding to the salary received as at 31.12.2024 and then the salary applicable to each year shall be determined following the methods in 3.8.1, 3.8.2 and 3.8.3. above, on such occasions in order to determine the salary step and the salary applicable from 01.01.2025.
+
+## 3.12 ~~ Adjustment allowances
+@tags allowances
+If an adjustment allowance is paid to a certain officer as personal to him/her considering it as a part of the salary for all purposes, that adjustment allowance shall not be applicable in determining the salary as per provisions of this circular.
+
+@page 5
+The adjustment allowance paid to a certain officer as per Section 4.3 of Public Administration Circular 03/2016 dated 25.02.2016 shall continue as per the aforesaid provisions.
+
+# 04 :: Allowances and Incentives
+@tags allowances
+## 4.1 ~~ Interim allowances end from 01.04.2025
+Since the monthly interim allowance paid monthly as per Public Administration Circular 09/2019 dated 22.04.2019 mentioned in para 02 above and allowance paid monthly as per Public Administration Circular 03/2022 dated 13.01.2022 are included in the new salary scales given by this circular, payment of those allowances shall be terminated from 01.04.2025.
+
+## 4.2 ~~ Allowances paid as a percentage of salary
+Monthly allowances paid as a percentage/part of the salary shall be revised from 01.04.2025 as follows. The salary applicable to the officer, which is indicated in schedule II of this circular, shall be applied for the calculation of this percentage/ part.
+
+### 4.2.1
+The Institutional special allowance paid as 1/3 of the salary shall be revised as 1/4 of the salary.
+
+### 4.2.2
+The Institutional special allowance paid as 1/4 of the salary shall be revised as 1/5 of the salary.
+
+### 4.2.3
+The Institutional special allowance paid as 25% of the salary shall be revised as 20% of the salary.
+
+### 4.2.4
+Special allowance paid to officers in Sri Lanka Police as 40% of the salary shall be revised as Rs. 1,250 monthly along with 22% of the salary.
+
+## 4.3 ~~ Other allowances paid as a percentage of salary
+If any allowance is paid to a certain officer in a certain post/service as a percentage/ part of the salary except the above mentioned monthly allowances paid as a percentage/ part of the salary, such allowances shall be continued based on the salary existed as at 31.03.2025 as per Public Administration Circular 03/2016 dated 25.02.2016 and subsequent circulars , until the approval of the Director General of Establishments is obtained for the revised values of those allowances. When request is made for such approval documents, which granted approval for such payment of the allowance, shall be submitted.
+
+# 05 :: Overtime and Holiday Pay
+@tags overtime
+## 5.1
+Overtime allowances/ allowances for additional duties are revised in the following manner from 01.04.2025. Salary indicated in schedule II of this circular shall be applied for relevant calculations.
+
+@page 6
+| Approved charge for an hour of overtime allowance/ additional duties based on salary | Revised charge for an hour from 01.04.2025
+|---|---
+| 1/80 | 2/3 of the amount
+| 1/120 | 3/4 of the amount
+| 1/160 | 4/5 of the amount
+| 1/200 | 5/6 of the amount
+| 1/240 | Full amount
+
+## 5.2
+The holiday pay mentioned in Section 10 Chapter VIII of the Establishment Code as 1/20 of the salary should be calculated according to the salary indicated in schedule II of this circular and its 2/3 shall be paid.
+
+## 5.3
+The total value of overtime allowances/ allowances for additional duties mentioned under 5.1 above and holiday pay mentioned under 5.2 will be paid once the public financial situation turns preferable.
+
+## 5.4
+Overtime allowance per hour for all other officers except 5.1 above shall be calculated as 1/240 from monthly salary and if overtime allowances are paid in another way by an institution based on the basic salary deviating from the above method but on proper approval, such institution shall take action to obtain approval from the Director General of Establishments for the payment of revised overtime allowances as per new salary scales of 2025. Until such approval is obtained, overtime allowances shall be paid based on the salary received for the last time as per Public Administration Circular 03/2016 dated 25.02.2016 and subsequent circulars.
+
+# 06 :: Cost of Living Allowance
+@tags allowances
+Cost of living allowance paid as per Public Administration Circular 03/2024 dated 10.01.2024 shall be continued further.
+
+# 07 :: Pension
+@tags pension
+## 7.1
+Monthly pension of the officers , who had been in service on 01.01.2025 and retired after serving on 31.03.2025 as the last day or on a day prior to the above, shall be prepared based on the new salary scales indicated in schedule II of this circular and the pension calculated in the above manner shall be paid from 01.07.2025. However, the monthly pension prepared as per Public Administration Circular 03/2016 dated 25.02.2016 and circulars issued subsequently shall be paid to such officers until 30.06.2025. The pension gratuity of such officers shall not be revised based on the new salary scale indicated in this circular.
+
+@page 7
+## 7.2
+Officers who retire after serving on 01.04.2025 shall be paid the pension based on the full monthly salary as per new salary scale indicated in schedule II of this circular.
+
+## 7.3 ~~ Pension gratuity
+**Pension Gratuity**- Pension gratuity of the officers who had been in service on 01.04.2025 and retired on 31.12.2026 as the last day or on a day prior to the above, shall be calculated based on the amount paid to such officer in terms of the salary indicated in schedule III of this circular.
+
+## 7.4
+Officers mentioned in 7.1. above shall be entitled to the following allowances with pension only up to 30.06.2025 and the officers in 7.2. above shall not be entitled to the following allowances along with the pension.
+
+i. Monthly allowance of Rs. 5,000 paid monthly to the pensioners as per Public Administration Circular 03/2022 dated 13.01.2022.
+ii. Special interim allowance of Rs. 3,000 paid monthly to the pensioners as per Public Administration Circular 14/2024 dated 07.08.2024.
+
+# 08 :: Station Allowance
+@tags allowances
+The salary indicated in schedule II of this circular shall be applied from 01.04.2025 when the station allowance, which is 8% from the salary as per Section 12, Chapter VIII of the Establishments Code, is calculated.
+
+# 09 :: House Rent
+@tags deductions
+For the purpose of recovering house rent as per Section 5, Chapter XIX of the Establishments Code, the amount paid to the officer in relation to the salary of the officer indicated in schedule III of this circular shall be applied from 01.04.2025.
+
+# 10 :: Categorization of Posts/ Services
+@tags general
+## 10.1
+Categorization of posts/ services of public service are indicated in schedule IV.
+
+## 10.2
+Staff officer means an officer recruited to a post which belongs to tertiary and senior level.
+
+## 10.3
+A post/ class/ grade included in the staff grade under the provisions existed as at the effective date of this circular shall remain further as a post of staff grade.
+
+@page 8
+# 11 :: Contributions to Widows' / Widowers' and Orphans' Pensions Fund
+@tags deductions, pension
+An amount equivalent to 8% from the amount paid to the officer in relation to the salary indicated in schedule III of this circular shall be recovered from all public officers from 01.04.2025 as the contribution to Widows'/ Widowers' and Orphans' Pensions Fund.
+
+# 12 :: Efficiency Bars
+@tags promotion
+The timeframes for passing efficiency bars shall remain unchanged as per service minutes/ schemes of recruitment.
+
+# 13 :: Date of Salary Increment
+@tags salary
+There shall be no change of the date of salary increment due to this revision of salaries.
+
+# 14 :: Methods of Promotion
+@tags promotion
+There shall be no change of the methods of promotion due to revision of salaries by this circular.
+
+# 15 :: Official and Holiday Railway Warrants
+@tags allowances
+Provisions existing at present on the entitlement to railway warrants shall remain unchanged.
+
+# 16 :: Daily Wages
+@tags salary
+Daily wage to be paid to the employees serving on the basis of casual / daily pay shall also be calculated dividing the initial monthly salary of the initial grade of each service category indicated in schedule II of this circular by 30 from 01.04.2025.
+
+# 17 :: Salaries and Allowances of Re-employed Officers, Officers Recruited on Contract Basis, and Staff of Projects
+@tags contract, salary
+## 17.1 ~~ Pensioners re-employed on contract
+When taking action on the officers , are re-employed on contract basis after retirement, the provisions in Public Administration Circular 03/2018 dated 20.02.2018 shall be applied without any change and the monthly remuneration of the pensioners, who retire and are re-employed from 01.04.2025 up to 31.12.2026, shall be determined as per schedule II of this circular and paid as per schedule III.
+
+## 17.2 ~~ Contracts made before 01.04.2025
+The salary paid to officers re-employed on contract basis as per Public Administration Circular 03/2018 dated 20.02.2018 before 01.04.2025 shall not be revised during the period of contract.
+
+@page 9
+## 17.3 ~~ Staff of projects
+@tags projects
+The salaries and allowances paid to the staff of projects shall be continued without any change until an order in that regard is made by the Department of Management Services.
+
+# 18 :: Salary of the Private Staff of Ministers/ Deputy Ministers/ Members of Parliament and Salary of Coordinating Secretaries of the Secretaries of Ministries
+@tags salary
+Salary of the private staff of Ministers/ Deputy Ministers/ Members of Parliament and the salary of the Coordinating Secretaries and the Secretaries of Ministries shall be revised as indicated in schedule V.
+
+# 19 :: Judicial Service of Sri Lanka/ Members of Three Armed Forces/ Staff of State Corporations and Statutory Boards/ Staff of the Parliament of Sri Lanka
+@tags salary
+Instructions will be issued by the Department of Management Services on the revision of salaries of the officers in the Judicial Service of Sri Lanka/ Members of Three Armed Forces/ Staff of State Corporations and Statutory Boards/ Staff of the Parliament of Sri Lanka.
+
+# 20 :: Allowances of Apprentices and Trainees
+@tags allowances
+Monthly allowance and adjustment allowance applicable to the posts that fall under Apprentice and Trainee indicated in schedule VI shall be paid as shown under each phase.
+
+# 21 :: Combined Allowance
+@tags allowances
+For the payment of combined allowance, salary indicated in schedule II of this circular shall be applied in the following manner from 01.04.2025. If any change occurs in the combined allowance received by an officer, such officer shall be paid either the combined allowance paid as per this circular or combined allowance receiving at present, whichever is higher, as personal to the respective officer.
+
+| Monthly salary as per schedule II of this circular (Rs) | Combined allowance (Rs)
+|---|---
+| Up to 55,389/- | 700/-
+| From 55,390/- to 74,659/- | 800/-
+| Above 74,660/- | 1000/-
+
+# 22 :: General Instructions
+@tags general
+When the salary of an officer as per this circular is determined to 01.01.2025, relevant authorities shall ensure that the salary has been prepared as per salary revisions made before and the conversions of salary have been done accurately. However, if it is observed that an inaccurate salary has been paid to a certain officer, it shall be rectified before revising salary of such officer as per this circular.
+
+@page 10
+# 23 :: Payments in excess
+@tags salary
+If any amount has been paid in excess of the due amount to a certain officer owing to misinterpretation of these instructions, errors in documents, errors in calculation or any other mistake, such officer is liable to return any excess payment.
+
+# 24 :: Clarifications and further instructions
+@tags general
+If any public institution seeks clarifications and further instructions on the provisions of this circular, they shall be referred to the Secretary, Ministry of Public Administration, Provincial Councils and Local Government.
+
+# 25 ~~ Concurrence of the Treasury
+@tags general
+This circular is issued with the concurrence of the General Treasury.
+
+Sgd./ S. Alokabandara
+Secretary
+Ministry of Public Administration, Provincial Councils and Local Government
+
+Telephone : 011 2 673 330
+Fax : 011 2 692 158
+Email : ade-v@pubad.gov.lk
+
+@page 11
+# Schedule I :: Index to Salary Conversion - 2025
+@tags salary, conversion
+> Schedule I is printed in Sinhala, Tamil and English. Only the English "Service/Post" and "Salary Code" columns are reproduced here; the Sinhala and Tamil columns are in the original PDF. A few obvious spelling slips in the printed English (such as "Mnister", "Additonal" and "Departement") are corrected here so that search finds them.
+
+@page 12
+## Attorney General's Officers Service
+| Service/Post | Salary Code
+|---|---
+| Attorney General | AGS 9-2025
+| Solicitor General | AGS 8-2025
+| Senior Additional Solicitor General | AGS 7-2025
+| Additional Solicitor General | AGS 6-2025
+| Senior State Attorney/ Senior Deputy Solicitor General | AGS 5-2025
+| State Attorney/ Deputy Solicitor General | AGS 4-2025
+| Senior State Counsel/ Senior Assistant State Attorney | AGS 3-2025
+| State Counsel/ Assistant State Attorney | AGS 2-2025
+| Junior Assistant State Attorney | AGS 1-2025
+
+## Legal Draftsman Service
+| Service/Post | Salary Code
+|---|---
+| Legal Draftsman | LDS 5-2025
+| Additional Legal Draftsman | LDS 4-2025
+| Deputy Legal Draftsman | LDS 3-2025
+@page 13
+| Senior Assistant Legal Draftsman | LDS 2-2025
+| Assistant Legal Draftsman | LDS 1-2025
+
+## Public Service
+| Service/Post | Salary Code
+|---|---
+| Secretary to the President | AGS 9-2025
+| Secretary to the Prime Minister | SL 4-2025
+| Secretary to the Cabinet | SL 4-2025
+| Secretary of a Ministry | SL 4-2025
+| Commissioner General of Elections | SL 4-2025
+| Deputy Secretary to the Treasury | SL 4-2025
+| Chief Secretary of a Provincial Council | SL 4-2025
+| Secretary of the Public Service Commission | SL 4-2025
+| Additional Secretary of a Ministry | SL 3-2025
+| Secretary to the Governor of a Provincial Council | SL 3-2025
+| Secretary to a Ministry of a Provincial Council | SL 3-2025
+| District Secretary | SL 3-2025
+| Special Grade of All Island Services and Non All Island Executive Services | SL 3-2025
+| Cabinet Appointed Senior Executive Officers | SL 3-2025
+| Sri Lanka Administrative Service (Grade I, II, III) | SL 1-2025
+@page 14
+| Sri Lanka Engineering Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Scientific Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Agricultural Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Animal Production & Health Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Planning Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Accountants' Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Educational Administrative Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Teacher Educators' Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Architects Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Foreign Service (Grade I, II, III) | SL 1-2025
+| Sri Lanka Inland Revenue Service (Grade I, II, III) | SL 1-2025
+@page 15
+| Sri Lanka Technical Education Service (Grade I, II, III) | SL 1-2025
+| Posts belonging to Departmental Executive Service Category (Grade I, II, III) | SL 1-2025
+
+## Medical Service of Sri Lankan Health Service
+| Service/Post | Salary Code
+|---|---
+| Deputy Director General Grade/ Specialist Medical Officer Grade/ Specialist Dental Officers Grade | SL 3-2025
+| Senior Medical Administrative Grade | SL 1-2025
+| Deputy Medical Administrative Grade | SL 1-2025
+| Medical Officers (Grade I, Grade II, Preliminary Grade) | SL 2-2025
+| Dental Officer (Grade I, Grade II) | SL 2-2025
+
+## Sri Lanka Ayurvedic Medical Service
+| Service/Post | Salary Code
+|---|---
+| Specialist Grade | SL 3-2025
+| Administrative (Grade I, Grade II) | SL 1-2025
+@page 16
+| Medical Officers (Grade I, Grade II, Preliminary Grade) | SL 2-2025
+
+## Sri Lanka Surveyors' Service
+| Service/Post | Salary Code
+|---|---
+| Special Grade | SL 3-2025
+| Grade I, Grade II, Grade III | SL 1-2025
+| Apprentice Surveyor | MN 5-2025
+
+## Sri Lanka State Audit Service
+| Service/Post | Salary Code
+|---|---
+| Special Grade | AS 4-2025
+| Class I, Class II Grade I, Class II Grade II | AS 3-2025
+| Class III Supra Grade | AS 2-2025
+| Class III Grade I, Class III Grade II | AS 1-2025
+
+## Sri Lanka Police
+| Service/Post | Salary Code
+|---|---
+| Inspector General of Police | SL 3-2025
+| Senior Deputy Inspector General of Police | SL 1-2025
+| Deputy Inspector General of Police | SL 1-2025
+| Senior Superintendent of Police | SL 1-2025
+| Superintendent of Police | SL 1-2025
+| Assistant Superintendent of Police | SL 1-2025
+| Chief Inspector of Police | RS 5-2025
+@page 17
+| Inspector of Police | RS 4-2025
+| Sub Inspector of Police | RS 3-2025
+| Sergeant Major | RS 3-2025
+| Police Sergeant | RS 2-2025
+| Police Constable | RS 1-2025
+
+## Sri Lanka Customs
+| Service/Post | Salary Code
+|---|---
+| Additional Director General of Customs/ Senior Director of Customs | SL 3-2025
+| Director of Customs/ Senior Deputy Director of Customs (Grade I) | SL 1-2025
+| Senior Superintendent of Customs/ Deputy Director of Customs (Grade II) | SL 1-2025
+| Superintendent of Customs/ Assistant Director of Customs (Grade III) | SL 1-2025
+| Deputy Superintendent of Customs | MN 7-2025
+| Assistant Superintendent of Customs (Class I, Class II) | MN 5-2025
+| Chief Inspector of Customs | RS 2-2025
+@page 18
+| Inspector of Customs (Grade I, Grade II) | RS 1-2025
+
+## Registered/ Assistant Medical Officers
+| Service/Post | Salary Code
+|---|---
+| Special Grade | MP 2-2025
+| Grade I, Grade II | MP 1-2025
+
+## Printing Service of Department of Government Printing
+| Service/Post | Salary Code
+|---|---
+| Special Grade | SL 3-2025
+| Class I (Grade I, Grade II, Grade III) | SL 1-2025
+| Class II (Grade I, Grade II, Grade III) | MN 3-2025
+| Class III (Grade I, Grade II, Grade III) | MT 1-2025
+
+## Printing Service in the Department of Examinations
+| Service/Post | Salary Code
+|---|---
+| Class I (Grade I, Grade II, Grade III) | SL 1-2025
+| Class II (Grade I, Grade II, Grade III) | MN 3-2025
+@page 19
+| Class III (Grade I, Grade II, Grade III) | MT 1-2025
+
+## Department of Prisons
+| Service/Post | Salary Code
+|---|---
+| Additional Commissioner of Prisons | SL 3-2025
+| Commissioner of Prisons/ Prison Superintendent (Special)/ Prison Superintendent/ Assistant Prison Superintendent (Grade I, II, III) | SL 1-2025
+| Chief Jailor/ Chief Rehabilitation Officer | RS 5-2025
+| Jailor I/ Rehabilitation Officer I | RS 4-2025
+| Jailor II/ Rehabilitation Officer II | RS 3-2025
+| Sergeant | RS 2-2025
+| Guard | RS 1-2025
+
+## Sri Lanka Valuation Service
+| Service/Post | Salary Code
+|---|---
+| Special Grade | SL 3-2025
+| Class 1 Grade I, Class 1 Grade II, Class 1 Grade III | SL 1-2025
+@page 20
+| Class 2 Grade I, Class 2 Grade II | MN 5-2025
+
+## Sri Lanka Principals Service
+| Service/Post | Salary Code
+|---|---
+| Sri Lanka Principals Service (Grade I, II, III) | GE 4-2025
+
+## Teacher Advisors Service
+| Service/Post | Salary Code
+|---|---
+| Teacher Advisors Service (Grade I, II) | GE 3-2025
+
+## Sri Lanka Teachers Service
+| Service/Post | Salary Code
+|---|---
+| Class 1, Class 2 - Grade I, Class 2 - Grade II | GE 2-2025
+| Class 3 - Grade I(A), Class 3 - Grade I(B), Class 3 - Grade I(C), Class 3 - Grade II | GE 1-2025
+
+## Department of Post
+| Service/Post | Salary Code
+|---|---
+| Management Assistant Supervisory (Non-technical/ Technical) Postal Service Officers (Grade I) | PSO 3-2025
+| Management Assistant Supervisory (Non-technical/ Technical) Postal Service Officers (Grade II, III) | PSO 2-2025
+@page 21
+| Management Assistant Non-technical Segment 2 Sub Postmaster | PSO 1-2025
+| Primary Level - Unskilled Postal Assistant (Special Grade) | PPL 4-2025
+| Primary Level - Unskilled Postal Assistant (Grade I) | PPL 3-2025
+| Primary Level - Unskilled Postal Assistant (Grade II) | PPL 2-2025
+| Primary Level - Unskilled Postal Assistant (Grade III) | PPL 1-2025
+
+## Combined Service of Officers in the Field of Sports of the Department of Sports Development
+| Service/Post | Salary Code
+|---|---
+| Executive Service Category (Grade I, II, III) | SL 1-2025
+@page 22
+| Management Assistant Supra Class - Headquarters Sports Officer | MN 7-2025
+| Supervisory Management Assistant Technological Service Category (Grade I, II, III) - Coach | MN 3-2025
+| Management Assistant - Technological Segment 2 Service Category | MT 2-2025
+
+## Sri Lanka Information and Communication Technology Service
+| Service/Post | Salary Code
+|---|---
+| Class 1 Grade I, Class 1 Grade II, Class 1 Grade III | SL 1-2025
+| Class 2 Grade I, Class 2 Grade II | MN 6-2025
+| Class 3 Grade I, Class 3 Grade II, Class 3 Grade III | MT 1-2025
+
+## Sri Lanka Technological Service
+| Service/Post | Salary Code
+|---|---
+| Special Grade | MN 7-2025
+| Grade I, Grade II, Grade III | MN 3-2025
+
+## Sri Lanka Librarians' Service
+| Service/Post | Salary Code
+|---|---
+| Special Grade | MN 7-2025
+@page 23
+| Grade I, Grade II, Grade III | MN 3-2025
+
+## Engineering Assistants' Service of the Irrigation Department
+| Service/Post | Salary Code
+|---|---
+| Special Grade | MN 7-2025
+| Grade I, Grade II, Grade III | MN 3-2025
+
+## Grama Niladhari Service
+| Service/Post | Salary Code
+|---|---
+| Supra Grade | GN 2-2025
+| Grade I, Grade II, Grade III | GN 1-2025
+
+## Management Service Officers' Service
+| Service/Post | Salary Code
+|---|---
+| Supra Grade | MN 7-2025
+| Grade I, Grade II, Grade III | MN 2-2025
+
+## Public Health Management Assistants' Service
+| Service/Post | Salary Code
+|---|---
+| Supra Grade | MN 7-2025
+@page 24
+| Grade I, Grade II, Grade III | MN 2-2025
+
+## Translators' Service
+| Service/Post | Salary Code
+|---|---
+| Translators' Service (Special Class, Class I) | MN 6-2025
+
+## Development Officers' Service
+| Service/Post | Salary Code
+|---|---
+| Development Officers' Service (Grade I, II, III) | MN 4-2025
+
+## Sri Lanka Nursing Service
+| Service/Post | Salary Code
+|---|---
+| Executive Grade | SL 1-2025
+| Special Grade | MT 8-2025
+| Supra Grade, Grade I, Grade II, Grade III | MT 7-2025
+
+## Service of Professions Supplementary to Medicine (Medical Laboratory Technician/ Pharmacist/ Radiographer/ Physiotherapist/ Occupational Therapist)
+| Service/Post | Salary Code
+|---|---
+| Special Grade | MT 8-2025
+@page 25
+| Supra Grade, Grade I, Grade II, Grade III | MT 6-2025
+
+## Service of Professions Supplementary to Medicine (Speech Therapist/ Audiology Technician)
+| Service/Post | Salary Code
+|---|---
+| Supra Grade, Grade I, Grade II, Grade III | MT 6-2025
+| Special Grade | MT 8-2025
+| Supra Grade, Grade I, Grade II, Grade III | MT 5-2025
+
+> As printed in the circular: this group lists "Supra Grade, Grade I, Grade II, Grade III" twice, at MT 6-2025 and at MT 5-2025, with no heading between them. Check the original page before relying on these two rows.
+
+## Para Medical Services (Ophthalmic Assistants/ Entomological Assistants/ Dental Technicians/ School Dental Technicians)
+| Service/Post | Salary Code
+|---|---
+| Special Grade | MT 8-2025
+| Supra Grade, Grade I, Grade II, Grade III | MT 6-2025
+
+## Para Medical Services (Public Health Midwife/ Public Health Inspectors)
+| Service/Post | Salary Code
+|---|---
+| Special Grade | MT 8-2025
+@page 26
+| Supra Grade, Grade I, Grade II, Grade III | MT 5-2025
+
+## Para Medical Services (EEG Recordists, ECG Recordists, Public Health Lab-Technicians, Dispenser)
+| Service/Post | Salary Code
+|---|---
+| Special Grade | MT 8-2025
+| Supra Grade, Grade I, Grade II, Grade III | MT 4-2025
+
+## Para Medical Services (Prosthetist & Orthotist)
+| Service/Post | Salary Code
+|---|---
+| Grade I, Grade II, Grade III | MT 6-2025
+
+## Scheduled Public Service (Courts staff)
+| Service/Post | Salary Code
+|---|---
+| Registrar of Supreme Court | SL 1-2025 step 14
+| Registrar of Court of Appeal | SL 1-2025 step 12
+@page 27
+| Deputy Registrar of Supreme Court | SL 1-2025 step 12
+| Deputy Registrar of Court of Appeal | SL 1-2025 step 8
+| Court Registrar Service of Sri Lanka (Grade I, Grade II Class I, Grade II Class II) | SL 1-2025
+| Court Registrar Service of Sri Lanka (Grade III) | MN 7-2025 step 3
+| Court Family Counsellors' Service (Grade I, Grade II) | MN 6-2025
+| Court Management Assistants' Service (Supra Grade) | MN 7-2025
+| Court Management Assistants' Service (Grade I, Grade II, Grade III) | MN 2-2025
+@page 28
+| Court Book Binders' Service (Special Grade, Grade I, II, III) | PL 2-2025
+
+## Sri Lanka Railways
+| Service/Post | Salary Code
+|---|---
+| Station Master/ Railway Guard/ Railway Engine Driver/ Supervisory Manager (Yard/ Work Shop/ Signal and Tele Communication/ Bridges/ Buildings/ Permanent Ways) - Grade I, II, III | Railway-2025
+
+## Combined Drivers' Service
+| Service/Post | Salary Code
+|---|---
+| Combined Drivers' Service (Special Grade, Grade I, II, III) | PL 3-2025
+
+## Sri Lanka Survey Field Assistants' Service
+| Service/Post | Salary Code
+|---|---
+| Sri Lanka Survey Field Assistants' Service (Special Grade, Grade I, II, III) | PL 2-2025
+
+## Office Employees' Service
+| Service/Post | Salary Code
+|---|---
+| Office Employees' Service (Special Grade, Grade I, II, III) | PL 1-2025
+
+## Welfare Officer
+| Service/Post | Salary Code
+|---|---
+| Welfare Officer (Grade I, II, III) | MN 1-2025
+@page 29
+## Common Service Categories
+| Service/Post | Salary Code
+|---|---
+| Departmental Management Assistant Supra Grade (Technical/ Non Technical) | MN 7-2025
+| Field/Office based Officer - Segment 1 | MN 6-2025
+| Field/Office based Officer - Segment 2 | MN 5-2025
+| Associate Officers | MN 4-2025
+| Under employed Graduates (PA circular 20/94 referred) | MN 4-2025
+| Management Assistant Supervisory (Technical/ Non-technical) | MN 3-2025
+| Management Assistant Non-technical Multi Duty Segment 1 | MN 2-2025
+| Management Assistant Non-technical Segment 2 | MN 1-2025
+| Management Assistant Technical Segment 1 | MT 3-2025
+| Management Assistant Technical Segment 2 | MT 2-2025
+| Management Assistant Technical Segment 3 | MT 1-2025
+| Primary Level-Skilled (Special Grade, Grade I, II, III) | PL 3-2025
+| Primary Level-Semi Skilled (Special Grade, Grade I, II, III) | PL 2-2025
+| Primary Level-Unskilled (Special Grade, Grade I, II, III) | PL 1-2025
+
+@page 30
+# Schedule II :: Salary Structure for the Public Service - 2025
+@tags salary
+> The salary codes in Schedule I point to the rows of these tables. Rows 35 to 41 (Postal Service) carry no maximum in the printed schedule.
+
+@page 31
+## Salary Structure for the Public Service - 2025
+| No. | Service Category | Salary Code | Initial Step | Years | 1st slab | Years | 2nd slab | Years | 3rd slab | Years | 4th slab | Maximum
+|---|---|---|---|---|---|---|---|---|---|---|---|---
+| 1 | Primary Level Unskilled | PL 1-2025 | 40,000 | 10 | 450 | 10 | 490 | 10 | 540 | 12 | 590 | 61,880
+| 2 | Primary Level Semi-skilled | PL 2-2025 | 41,800 | 10 | 490 | 10 | 540 | 10 | 590 | 12 | 630 | 65,560
+| 3 | Primary Level Skilled | PL 3-2025 | 42,780 | 10 | 490 | 10 | 540 | 10 | 590 | 12 | 630 | 66,540
+| 4 | Management Assistants Non-tech Segment 2 | MN 1-2025 | 45,230 | 10 | 540 | 11 | 630 | 10 | 890 | 10 | 1,190 | 78,360
+| 5 | Management Assistants Non-tech Multi duty - Segment 1 | MN 2-2025 | 48,470 | 10 | 540 | 11 | 630 | 10 | 1,010 | 10 | 1,190 | 82,800
+| 6 | MA Supervisory Non-tech / Tech | MN 3-2025 | 52,250 | 10 | 800 | 11 | 1,190 | 10 | 1,320 | 10 | 1,350 | 100,040
+| 7 | Associate Officer | MN 4-2025 | 53,060 | 10 | 800 | 11 | 1,190 | 10 | 1,320 | 5 | 1,350 | 94,100
+| 8 | Field/ Office based Officer Segment 2 | MN 5-2025 | 58,660 | 10 | 1,190 | 11 | 1,360 | 15 | 1,670 | - | - | 110,570
+| 9 | Field/ Office based Officer Segment 1 | MN 6-2025 | 62,230 | 10 | 1,190 | 11 | 1,360 | 15 | 1,670 | - | - | 114,140
+| 10 | Management Assistants Supra | MN 7-2025 | 71,240 | 11 | 1,360 | 18 | 1,850 | - | - | - | - | 119,500
+| 11 | MA Technical Segment 3 | MT 1-2025 | 50,090 | 10 | 540 | 11 | 630 | 10 | 1,010 | 10 | 1,190 | 84,420
+| 12 | MA Technical Segment 2 | MT 2-2025 | 50,630 | 10 | 630 | 11 | 670 | 10 | 1,010 | 10 | 1,190 | 86,300
+| 13 | MA Technical Segment 1 | MT 3-2025 | 51,890 | 10 | 630 | 11 | 670 | 10 | 1,010 | 10 | 1,190 | 87,560
+| 14 | Para Medical Services Segment 3 | MT 4-2025 | 52,520 | 10 | 800 | 11 | 1,190 | 10 | 1,320 | 10 | 1,350 | 100,310
+| 15 | Para Medical Services Segment 2 | MT 5-2025 | 53,320 | 10 | 800 | 11 | 1,190 | 10 | 1,320 | 10 | 1,350 | 101,110
+| 16 | PSM/ Para Medical Services Segment 1 | MT 6-2025 | 54,120 | 10 | 800 | 11 | 1,190 | 10 | 1,320 | 10 | 1,350 | 101,910
+| 17 | Nurses | MT 7-2025 | 54,920 | 10 | 800 | 11 | 1,190 | 10 | 1,320 | 10 | 1,350 | 102,710
+| 18 | Nurses, PSM, PMS Spl. Grade | MT 8-2025 | 86,800 | 10 | 2,420 | 8 | 2,940 | - | - | - | - | 134,520
+| 19 | Executive | SL 1-2025 | 82,150 | 10 | 2,400 | 8 | 2,940 | 17 | 3,900 | - | - | 195,970
+| 20 | Medical Officers | SL 2-2025 | 91,750 | 3 | 2,400 | 7 | 2,420 | 2 | 2,940 | 16 | 3,900 | 184,170
+| 21 | Senior executive/ MO Specialists | SL 3-2025 | 156,000 | 12 | 4,850 | - | - | - | - | - | - | 214,200
+| 22 | Secretaries | SL 4-2025 | 175,000 | 12 | 5,300 | - | - | - | - | - | - | 238,600
+| 23 | Law Officers | SL 5-2025 | 101,350 | 5 | 2,400 | 5 | 2,940 | 15 | 3,900 | - | - | 186,550
+| 24 | Sri Lanka Teachers Service | GE 1-2025 | 53,060 | 6 | 800 | 7 | 940 | 2 | 1,080 | - | - | 66,600
+| 25 | Sri Lanka Teachers Service | GE 2-2025 | 66,880 | 10 | 1,490 | 7 | 2,400 | 20 | 2,940 | - | - | 157,380
+| 26 | Sri Lanka Teachers Advisors Service | GE 3-2025 | 70,870 | 3 | 1,670 | 7 | 2,400 | 20 | 2,520 | - | - | 143,080
+| 27 | Sri Lanka Principals Service | GE 4-2025 | 72,280 | 7 | 1,670 | 6 | 2,400 | 25 | 2,970 | - | - | 172,620
+| 28 | Registered/ Assistant Medical Officers | MP 1-2025 | 59,720 | 12 | 1,190 | 13 | 1,340 | 10 | 2,040 | - | - | 111,820
+| 29 | Registered/ Assistant Medical Officers Spl. Gr. | MP 2-2025 | 97,540 | 9 | 2,420 | 9 | 2,940 | - | - | - | - | 145,780
+| 30 | Police / Regulatory Services | RS 1-2025 | 49,550 | 7 | 540 | 27 | 670 | - | - | - | - | 71,420
+| 31 | Police / Regulatory Services | RS 2-2025 | 54,000 | 9 | 670 | 17 | 890 | - | - | - | - | 75,160
+| 32 | Police / Regulatory Services | RS 3-2025 | 55,410 | 7 | 670 | 2 | 890 | 25 | 1,190 | - | - | 91,630
+| 33 | Police / Regulatory Services | RS 4-2025 | 63,070 | 24 | 1,190 | - | - | - | - | - | - | 91,630
+| 34 | Police / Regulatory Services | RS 5-2025 | 72,800 | 17 | 1,400 | - | - | - | - | - | - | 96,600
+| 35 | Postal Service | PPL 1-2025 | 40,000 | 10 | 450 | 10 | 490 | - | - | - | - | -
+@page 32
+| 36 | Postal Service | PPL 2-2025 | 40,900 | 10 | 470 | 10 | 500 | - | - | - | - | -
+| 37 | Postal Service | PPL 3-2025 | 41,800 | 10 | 500 | 10 | 540 | - | - | - | - | -
+| 38 | Postal Service | PPL 4-2025 | 43,800 | 10 | 540 | 10 | 630 | - | - | - | - | -
+| 39 | Postal Service | PSO 1-2025 | 45,420 | 10 | 540 | 10 | 630 | - | - | - | - | -
+| 40 | Postal Service | PSO 2-2025 | 54,650 | 10 | 800 | 10 | 1,190 | - | - | - | - | -
+| 41 | Postal Service | PSO 3-2025 | 74,660 | 9 | 1,320 | 11 | 1,340 | - | - | - | - | -
+| 42 | Sri Lanka State Audit Service | AS 1-2025 | 64,610 | 10 | 1,190 | 11 | 1,360 | 15 | 1,670 | - | - | 116,520
+| 43 | Sri Lanka State Audit Service | AS 2-2025 | 78,040 | 11 | 1,360 | 18 | 1,850 | - | - | - | - | 126,300
+| 44 | Sri Lanka State Audit Service | AS 3-2025 | 86,950 | 10 | 2,400 | 8 | 2,940 | 17 | 3,900 | - | - | 200,770
+| 45 | Sri Lanka State Audit Service | AS 4-2025 | 165,700 | 12 | 4,850 | - | - | - | - | - | - | 223,900
+| 46 | Grama Niladari Service | GN 1-2025 | 50,630 | 10 | 540 | 11 | 630 | 10 | 1,010 | 10 | 1,190 | 84,960
+| 47 | Grama Niladari Service | GN 2-2025 | 72,600 | 11 | 1,360 | 18 | 1,850 | - | - | - | - | 120,860
+| 48 | Railway | Railway-2025 | 57,810 | 5 | 890 | 5 | 1,030 | 10 | 1,300 | 10 | 1,340 | 93,810
+| 49 | Junior Assistant State Attorney | AGS 1-2025 | 82,150 | 10 | 2,400 | - | - | - | - | - | - | 106,150
+| 50 | State Counsel/ Assistant State Attorney | AGS 2-2025 | 131,300 | 10 | 2,940 | - | - | - | - | - | - | 160,700
+| 51 | Senior State Counsel/ Senior Assistant State Attorney | AGS 3-2025 | 151,900 | 10 | 3,900 | - | - | - | - | - | - | 190,900
+| 52 | State Attorney/ Deputy Solicitor General | AGS 4-2025 | 176,000 | 10 | 4,250 | - | - | - | - | - | - | 218,500
+| 53 | Senior State Attorney/ Senior Deputy Solicitor General | AGS 5-2025 | 194,000 | 10 | 4,500 | - | - | - | - | - | - | 239,000
+| 54 | Additional Solicitor General | AGS 6-2025 | 212,000 | 10 | 4,950 | - | - | - | - | - | - | 261,500
+| 55 | Senior Additional Solicitor General | AGS 7-2025 | 239,000 | 10 | 4,950 | - | - | - | - | - | - | 288,500
+| 56 | Solicitor General | AGS 8-2025 | 248,000 | 10 | 5,300 | - | - | - | - | - | - | 301,000
+| 57 | Attorney General | AGS 9-2025 | 257,000 | 10 | 5,300 | - | - | - | - | - | - | 310,000
+| 58 | Assistant Legal Draftsman | LDS 1-2025 | 131,300 | 10 | 2,940 | - | - | - | - | - | - | 160,700
+| 59 | Senior Assistant Legal Draftsman | LDS 2-2025 | 151,900 | 10 | 3,900 | - | - | - | - | - | - | 190,900
+| 60 | Deputy Legal Draftsman | LDS 3-2025 | 176,000 | 10 | 4,250 | - | - | - | - | - | - | 218,500
+| 61 | Additional Legal Draftsman | LDS 4-2025 | 212,000 | 10 | 4,950 | - | - | - | - | - | - | 261,500
+| 62 | Legal Draftsman | LDS 5-2025 | 239,000 | 10 | 4,950 | - | - | - | - | - | - | 288,500
+
+@page 33
+## Salary Scales of Public Service - 2025
+| No. | Service Category | Salary Code | Salary Scale
+|---|---|---|---
+| 1 | Primary Level Unskilled | PL 1-2025 | 40,000 - 10 x 450 - 10 x 490 - 10 x 540 - 12 x 590 - 61,880
+| 2 | Primary Level Semi-skilled | PL 2-2025 | 41,800 - 10 x 490 - 10 x 540 - 10 x 590 - 12 x 630 - 65,560
+| 3 | Primary Level Skilled | PL 3-2025 | 42,780 - 10 x 490 - 10 x 540 - 10 x 590 - 12 x 630 - 66,540
+| 4 | Management Assistants Non-tech Segment 2 | MN 1-2025 | 45,230 - 10 x 540 - 11 x 630 - 10 x 890 - 10 x 1,190 - 78,360
+| 5 | Management Assistants Non-tech Multi duty - Segment 1 | MN 2-2025 | 48,470 - 10 x 540 - 11 x 630 - 10 x 1,010 - 10 x 1,190 - 82,800
+| 6 | MA Supervisory Non-tech / Tech | MN 3-2025 | 52,250 - 10 x 800 - 11 x 1,190 - 10 x 1,320 - 10 x 1,350 - 100,040
+| 7 | Associate Officer | MN 4-2025 | 53,060 - 10 x 800 - 11 x 1,190 - 10 x 1,320 - 5 x 1,350 - 94,100
+| 8 | Field/ Office based Officer Segment 2 | MN 5-2025 | 58,660 - 10 x 1,190 - 11 x 1,360 - 15 x 1,670 - 110,570
+| 9 | Field/ Office based Officer Segment 1 | MN 6-2025 | 62,230 - 10 x 1,190 - 11 x 1,360 - 15 x 1,670 - 114,140
+| 10 | Management Assistants Supra | MN 7-2025 | 71,240 - 11 x 1,360 - 18 x 1,850 - 119,500
+| 11 | MA Technical Segment 3 | MT 1-2025 | 50,090 - 10 x 540 - 11 x 630 - 10 x 1,010 - 10 x 1,190 - 84,420
+| 12 | MA Technical Segment 2 | MT 2-2025 | 50,630 - 10 x 630 - 11 x 670 - 10 x 1,010 - 10 x 1,190 - 86,300
+| 13 | MA Technical Segment 1 | MT 3-2025 | 51,890 - 10 x 630 - 11 x 670 - 10 x 1,010 - 10 x 1,190 - 87,560
+| 14 | Para Medical Services Segment 3 | MT 4-2025 | 52,520 - 10 x 800 - 11 x 1,190 - 10 x 1,320 - 10 x 1,350 - 100,310
+| 15 | Para Medical Services Segment 2 | MT 5-2025 | 53,320 - 10 x 800 - 11 x 1,190 - 10 x 1,320 - 10 x 1,350 - 101,110
+| 16 | PSM/ Para Medical Services Segment 1 | MT 6-2025 | 54,120 - 10 x 800 - 11 x 1,190 - 10 x 1,320 - 10 x 1,350 - 101,910
+| 17 | Nurses | MT 7-2025 | 54,920 - 10 x 800 - 11 x 1,190 - 10 x 1,320 - 10 x 1,350 - 102,710
+| 18 | Nurses, PSM, PMS Spl. Grade | MT 8-2025 | 86,800 - 10 x 2,420 - 8 x 2,940 - 134,520
+| 19 | Executive | SL 1-2025 | 82,150 - 10 x 2,400 - 8 x 2,940 - 17 x 3,900 - 195,970
+| 20 | Medical Officers | SL 2-2025 | 91,750 - 3 x 2,400 - 7 x 2,420 - 2 x 2,940 - 16 x 3,900 - 184,170
+| 21 | Senior executive/ MO Specialists | SL 3-2025 | 156,000 - 12 x 4,850 - 214,200
+| 22 | Secretaries | SL 4-2025 | 175,000 - 12 x 5,300 - 238,600
+| 23 | Law Officers | SL 5-2025 | 101,350 - 5 x 2,400 - 5 x 2,940 - 15 x 3,900 - 186,550
+| 24 | Sri Lanka Teachers Service | GE 1-2025 | 53,060 - 6 x 800 - 7 x 940 - 2 x 1,080 - 66,600
+| 25 | Sri Lanka Teachers Service | GE 2-2025 | 66,880 - 10 x 1,490 - 7 x 2,400 - 20 x 2,940 - 157,380
+| 26 | Sri Lanka Teachers Advisors Service | GE 3-2025 | 70,870 - 3 x 1,670 - 7 x 2,400 - 20 x 2,520 - 143,080
+| 27 | Sri Lanka Principals Service | GE 4-2025 | 72,280 - 7 x 1,670 - 6 x 2,400 - 25 x 2,970 - 172,620
+| 28 | Registered/ Assistant Medical Officers | MP 1-2025 | 59,720 - 12 x 1,190 - 13 x 1,340 - 10 x 2,040 - 111,820
+| 29 | Registered/ Assistant Medical Officers Spl. Gr. | MP 2-2025 | 97,540 - 9 x 2,420 - 9 x 2,940 - 145,780
+| 30 | Police / Regulatory Services | RS 1-2025 | 49,550 - 7 x 540 - 27 x 670 - 71,420
+| 31 | Police / Regulatory Services | RS 2-2025 | 54,000 - 9 x 670 - 17 x 890 - 75,160
+| 32 | Police / Regulatory Services | RS 3-2025 | 55,410 - 7 x 670 - 2 x 890 - 25 x 1,190 - 91,630
+@page 34
+| 33 | Police / Regulatory Services | RS 4-2025 | 63,070 - 24 x 1,190 - 91,630
+| 34 | Police / Regulatory Services | RS 5-2025 | 72,800 - 17 x 1,400 - 96,600
+| 35 | Postal Service | PPL 1-2025 | 40,000 - 10 x 450 - 10 x 490
+| 36 | Postal Service | PPL 2-2025 | 40,900 - 10 x 470 - 10 x 500
+| 37 | Postal Service | PPL 3-2025 | 41,800 - 10 x 500 - 10 x 540
+| 38 | Postal Service | PPL 4-2025 | 43,800 - 10 x 540 - 10 x 630
+| 39 | Postal Service | PSO 1-2025 | 45,420 - 10 x 540 - 10 x 630
+| 40 | Postal Service | PSO 2-2025 | 54,650 - 10 x 800 - 10 x 1,190
+| 41 | Postal Service | PSO 3-2025 | 74,660 - 9 x 1,320 - 11 x 1,340
+| 42 | Sri Lanka State Audit Service | AS 1-2025 | 64,610 - 10 x 1,190 - 11 x 1,360 - 15 x 1,670 - 116,520
+| 43 | Sri Lanka State Audit Service | AS 2-2025 | 78,040 - 11 x 1,360 - 18 x 1,850 - 126,300
+| 44 | Sri Lanka State Audit Service | AS 3-2025 | 86,950 - 10 x 2,400 - 8 x 2,940 - 17 x 3,900 - 200,770
+| 45 | Sri Lanka State Audit Service | AS 4-2025 | 165,700 - 12 x 4,850 - 223,900
+| 46 | Grama Niladari Service | GN 1-2025 | 50,630 - 10 x 540 - 11 x 630 - 10 x 1,010 - 10 x 1,190 - 84,960
+| 47 | Grama Niladari Service | GN 2-2025 | 72,600 - 11 x 1,360 - 18 x 1,850 - 120,860
+| 48 | Railway | Railway-2025 | 57,810 - 5 x 890 - 5 x 1,030 - 10 x 1,300 - 10 x 1,340 - 93,810
+| 49 | Junior Assistant State Attorney | AGS 1-2025 | 82,150 - 10 x 2,400 - 106,150
+| 50 | State Counsel/ Assistant State Attorney | AGS 2-2025 | 131,300 - 10 x 2,940 - 160,700
+| 51 | Senior State Counsel/ Senior Assistant State Attorney | AGS 3-2025 | 151,900 - 10 x 3,900 - 190,900
+| 52 | State Attorney/ Deputy Solicitor General | AGS 4-2025 | 176,000 - 10 x 4,250 - 218,500
+| 53 | Senior State Attorney/ Senior Deputy Solicitor General | AGS 5-2025 | 194,000 - 10 x 4,500 - 239,000
+| 54 | Additional Solicitor General | AGS 6-2025 | 212,000 - 10 x 4,950 - 261,500
+| 55 | Senior Additional Solicitor General | AGS 7-2025 | 239,000 - 10 x 4,950 - 288,500
+| 56 | Solicitor General | AGS 8-2025 | 248,000 - 10 x 5,300 - 301,000
+| 57 | Attorney General | AGS 9-2025 | 257,000 - 10 x 5,300 - 310,000
+| 58 | Assistant Legal Draftsman | LDS 1-2025 | 131,300 - 10 x 2,940 - 160,700
+| 59 | Senior Assistant Legal Draftsman | LDS 2-2025 | 151,900 - 10 x 3,900 - 190,900
+| 60 | Deputy Legal Draftsman | LDS 3-2025 | 176,000 - 10 x 4,250 - 218,500
+| 61 | Additional Legal Draftsman | LDS 4-2025 | 212,000 - 10 x 4,950 - 261,500
+| 62 | Legal Draftsman | LDS 5-2025 | 239,000 - 10 x 4,950 - 288,500
