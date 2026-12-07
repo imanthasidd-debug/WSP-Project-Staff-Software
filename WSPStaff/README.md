@@ -320,7 +320,8 @@ Artifacts are kept for 30 days.
 For a download link that does not expire, publish a release on GitHub (**Releases → Draft a new release**). Its tag
 must be `v` followed by the program version, for example `v1.0.0` for `VERSION = "1.0.0"`. Publishing the release
 builds and tests the tagged code in the same way, then attaches `WSP-Project-Staff-Setup-x.y.z.exe` and its
-checksum to the release after about 15–20 minutes.
+checksum to the release after about 15–20 minutes. To attach the installer to a release that already exists, open
+**Actions → Build Windows installer → Run workflow** and enter the release tag.
 
 ### On a Windows PC
 Requirements: Python 3.12 or 3.13, and Inno Setup 6.3 or later. Run:
