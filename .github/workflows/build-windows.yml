@@ -1,5 +1,7 @@
 # Builds the Windows installer on a clean Windows machine for every push, tests it and keeps it as a download
 # (Actions → this run → Artifacts → "WSP-Project-Staff-Setup").
+# Publishing a GitHub release (tag vX.Y.Z, the VERSION in wspstaff/theme.py) builds and tests the tagged code the
+# same way and attaches the installer to the release, where its download link does not expire.
 name: Build Windows installer
 
 on:
@@ -7,6 +9,8 @@ on:
     branches: [main, "claude/**"]
     paths-ignore: ["**.md"]
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -103,3 +107,34 @@ jobs:
             ${{ runner.temp }}/install.log
           if-no-files-found: ignore
           retention-days: 14
+
+  publish:
+    # Only for a published release: attach the installer built and tested above
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: WSP-Project-Staff-Setup
+          path: setup
+
+      - name: Attach the installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        working-directory: setup
+        run: |
+          ver="${TAG#v}"
+          built="WSP Project Staff Setup $ver.exe"
+          if [ ! -f "$built" ]; then
+            echo "The release tag $TAG does not match the program version. Built: $(ls)"; exit 1
+          fi
+          # GitHub turns spaces in asset names into dots, so give the files plain names
+          name="WSP-Project-Staff-Setup-$ver.exe"
+          mv "$built" "$name"
+          [ "$(cut -d' ' -f1 "$built.sha256")" = "$(sha256sum "$name" | cut -d' ' -f1)" ] || { echo "Checksum mismatch"; exit 1; }
+          sha256sum "$name" > "$name.sha256"
+          gh release upload "$TAG" "$name" "$name.sha256" --clobber --repo "$GITHUB_REPOSITORY"

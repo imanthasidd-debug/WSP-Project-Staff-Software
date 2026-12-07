@@ -15,7 +15,8 @@ Each user signs in with their own name and password. What they can do depends on
 
 ## 1. Installing
 
-1. Get `WSP Project Staff Setup x.y.z.exe`. See section 12 for where the build comes from.
+1. Get `WSP Project Staff Setup x.y.z.exe` (named `WSP-Project-Staff-Setup-x.y.z.exe` on the Releases page).
+   See section 12 for where the build comes from.
 2. Double-click it. **No administrator rights are needed.** The program installs for the signed-in Windows user
    in `%LOCALAPPDATA%\Programs\NWSDB\WSP Project Staff`.
 3. Windows may show **"Windows protected your PC"**. This appears because the build is not code-signed yet.
@@ -314,6 +315,12 @@ The build then:
 - installs it silently, self-tests the installed copy and uninstalls it
 
 The installer and its SHA-256 checksum are under **Actions → the run → Artifacts → WSP-Project-Staff-Setup**.
+Artifacts are kept for 30 days.
+
+For a download link that does not expire, publish a release on GitHub (**Releases → Draft a new release**). Its tag
+must be `v` followed by the program version, for example `v1.0.0` for `VERSION = "1.0.0"`. Publishing the release
+builds and tests the tagged code in the same way, then attaches `WSP-Project-Staff-Setup-x.y.z.exe` and its
+checksum to the release after about 15–20 minutes.
 
 ### On a Windows PC
 Requirements: Python 3.12 or 3.13, and Inno Setup 6.3 or later. Run:
