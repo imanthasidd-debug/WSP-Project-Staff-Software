@@ -18,7 +18,7 @@ from datetime import date, timedelta
 
 from . import logic, theme
 
-PH = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_]+)\s*)?\}\}")
+PH = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_ .\-/]*?)\s*(?::\s*([A-Za-z_]+)\s*)?\}\}")
 BLANK = "……………………"
 QUIET = {"office_address", "office_sub", "signatory_for", "copies_to", "prepared_by"}   # empty → nothing, not dots
 DAY_BLANK = "_day_blank"        # in the values given to fill(): print the letter date without the day
@@ -70,7 +70,51 @@ PLACEHOLDERS = {
     "service_from": "Service from", "service_end": "Service ends / ended on",
     "last_day": "Last day of service (working day before the service ends)",
     "projects_served": "Projects served, with periods", "end_letter_date": "Date of the end of service letter",
+    # more from the records
+    "mobile": "Mobile No.", "email": "E-mail", "project_director": "Project Director (from the project)",
+    "extension_ref": "Extension request No.", "cabinet_until": "Project period approved by the Cabinet until",
 }
+# other names a format may use for a field (written as canonical() makes them: small letters, "_" for spaces)
+ALIASES = {
+    **{k: "name" for k in ("employee_name", "emp_name", "staff_name", "officer_name", "name_with_initials",
+                            "applicant_name", "name_of_officer", "name_of_employee")},
+    **{k: "full_name" for k in ("fullname", "name_in_full", "full_name_of_officer")},
+    **{k: "emp_no" for k in ("employee_no", "employee_number", "emp_number", "empno", "service_no", "service_number",
+                              "staff_no", "staff_number")},
+    **{k: "nic" for k in ("nic_no", "nic_number", "national_id", "id_no", "id_number")},
+    **{k: "dob" for k in ("date_of_birth", "birth_date", "birthday")},
+    **{k: "designation" for k in ("post", "position", "job_title", "designation_name", "post_name")},
+    **{k: "project" for k in ("project_name", "name_of_project", "name_of_the_project", "cost_centre_name")},
+    **{k: "project_short" for k in ("project_short_name", "short_project_name")},
+    **{k: "cost_centre" for k in ("cost_center", "cost_centre_code", "cost_center_code", "cc", "cc_code")},
+    **{k: "work_place" for k in ("workplace", "place_of_work", "working_place", "station", "duty_station")},
+    **{k: "personal_file_no" for k in ("file_no", "pf_no", "personal_file", "personal_file_number")},
+    **{k: "appointment_date" for k in ("date_of_appointment", "appointed_date", "appointed_on")},
+    **{k: "duty_report_date" for k in ("date_of_duty_report", "reported_date", "reported_on", "assumed_duty",
+                                        "date_assumed_duty", "assumption_date")},
+    **{k: "contract_end" for k in ("contract_end_date", "contract_expiry", "contract_expiry_date", "expiry_date",
+                                    "contract_valid_until")},
+    **{k: "from_date" for k in ("start_date", "period_from", "extension_from", "contract_from", "effective_date",
+                                 "effective_from", "date_from")},
+    **{k: "to_date" for k in ("end_date", "period_to", "extension_to", "contract_to", "date_to", "valid_until")},
+    **{k: "salary" for k in ("monthly_salary", "basic_salary", "consolidated_salary", "remuneration",
+                              "monthly_allowance")},
+    **{k: "salary_scale" for k in ("salary_code", "scale", "salary_grade")},
+    **{k: "letter_no" for k in ("ref_no", "reference_no", "reference_number", "our_ref", "my_no", "my_ref",
+                                 "reference", "ref", "letter_number")},
+    **{k: "letter_date" for k in ("date", "letter_dated", "issue_date", "date_of_letter")},
+    **{k: "signatory_name" for k in ("signatory", "signed_by", "signing_officer")},
+    **{k: "address" for k in ("postal_address", "home_address", "employee_address", "private_address")},
+    **{k: "mobile" for k in ("mobile_no", "phone", "phone_no", "telephone", "tel_no", "contact_no")},
+    **{k: "email" for k in ("e_mail", "email_address")},
+    **{k: "project_director" for k in ("pd", "director", "project_director_name")},
+    **{k: "service_end" for k in ("leaving_date", "date_of_leaving", "resignation_date", "end_of_service_date",
+                                   "service_end_date")},
+    **{k: "service_from" for k in ("service_start", "service_start_date")},
+    **{k: "title" for k in ("mr_mrs", "honorific")},
+    **{k: "cabinet_ref" for k in ("cabinet_decision", "cabinet_decision_no", "cabinet_no")},
+}
+ALIASES = {k: v for k, v in ALIASES.items() if v}
 EXTRA_LABELS = {
     "report_by": "Report for duty on or before", "addressed_to": "Addressed to", "purpose": "Purpose",
     "request_date": "Date of the request", "country": "Country / countries", "leave_from": "Leave from",
@@ -86,7 +130,7 @@ EXTRA_LABELS = {
 HINTS = {"office_si": "e.g. කළමණාකරු (අම්පාර)", "region_si": "e.g. නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)",
          "finance_ref": "e.g. මු/වැ/2026/45"}
 # typed in the letter window, but the program suggests a value
-SUGGESTED = {"addressed_to", "leave_type", "reason_si", "leaving_reason"}
+SUGGESTED = {"addressed_to", "leave_type", "reason_si", "leaving_reason", "report_by"}
 # offered in a drop-down list (any other text can be typed too)
 CHOICES = {
     "reason_si": ["මණ්ඩලීය ස්ථිර පත්වීම් ලැබීම", "ඔබ සේවයෙන් ඉල්ලා අස්වීම", "ඔබගේ කොන්ත්‍රාත් කාලය අවසන් වීම"],
@@ -98,6 +142,9 @@ MULTILINE = {"body", "copies_to", "office_address", "addressed_to", "address", "
 # filled from the staff member's earlier letters when the records do not have them
 REMEMBER = {"name_si", "designation_si", "address", "project_si", "project_short_si", "office_si", "region_si",
             "appointment_letter_no", "appointment_letter_date"}
+# taken from the letters of other staff at the same place when this staff member has none: the field and what
+# must match (the same project, and for the office also the same work place)
+SHARED = {"office_si": ("project_id", "work_place"), "region_si": ("project_id",)}
 # worked out from other fields; the letter window recalculates them until the officer types over them
 DERIVED_FROM = {"last_day": ("service_end",), "projects_served": ("project", "service_from", "service_end"),
                 "current_end": ("from_date",)}
@@ -259,6 +306,9 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
         "copies_to": st["letter_copies_to"],
         "prepared_by": (user or {}).get("full_name") or (user or {}).get("username"),
         "addressed_to": "To whom it may concern", "leave_type": "Annual leave",
+        "report_by": f(frm) if letter_type == "Appointment letter" else None,
+        "mobile": emp.get("mobile"), "email": emp.get("email"), "project_director": project.get("director"),
+        "extension_ref": (ext or {}).get("ref_no"), "cabinet_until": f((cab or {}).get("approved_until")),
         # Sinhala letters
         "name_si": emp.get("name_si"), "title_si": title_si(emp),
         "designation_si": emp.get("designation_si") or db.sinhala_designation(emp.get("designation")),
@@ -283,6 +333,47 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
     return v
 
 
+def remembered(db, emp: dict) -> dict:
+    """Values typed in earlier letters, for fields the records do not keep: this staff member's own letters
+    first (newest first), then for SHARED fields the letters of other staff at the same project / work place."""
+    import json
+
+    def fields(r):
+        try:
+            return json.loads(r.get("fields") or "{}") or {}
+        except ValueError:
+            return {}
+    mem = {}
+    eid = emp.get("id")
+    if not eid:
+        return mem
+    for r in db.list_letters(eid):
+        for k, v in fields(r).items():
+            if k in REMEMBER and k not in mem and v and v != BLANK:
+                mem[k] = v
+    want = [k for k in SHARED if k not in mem]
+    if want:
+        people = {}
+        for r in db.list_letters():
+            oid = r.get("employee_id")
+            if not oid or oid == eid:
+                continue
+            if oid not in people:
+                people[oid] = db.get_employee(oid) or {}
+            other = people[oid]
+            for k in list(want):
+                keys = SHARED[k]
+                if all(other.get(a) and str(other.get(a)).strip().lower() == str(emp.get(a) or "").strip().lower()
+                       for a in keys):
+                    v = fields(r).get(k)
+                    if v and v != BLANK:
+                        mem[k] = v
+                        want.remove(k)
+            if not want:
+                break
+    return mem
+
+
 def next_letter_no(db, letter_type: str) -> str:
     code = LETTER_TYPES.get(letter_type, ("GEN", []))[0]
     prefix = f"{letter_settings(db)['letter_prefix'].rstrip('/')}/{code}"
@@ -292,78 +383,171 @@ def next_letter_no(db, letter_type: str) -> str:
 # ---------------------------------------------------------------------------
 # docx engine
 # ---------------------------------------------------------------------------
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+_W = "{%s}" % W_NS
+_XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
+_SKIP = {_W + "p", _W + "del", _W + "moveFrom"}      # text of a nested paragraph (text box) or deleted text
+_REL_PARTS = ("/header", "/footer", "/footnotes", "/endnotes")
+
+
+def _roots(doc):
+    """XML of the body, then of every header and footer (and foot / end notes Word keeps as parts)."""
+    yield doc.element
+    seen = set()
+    for rel in doc.part.rels.values():
+        if rel.is_external or not rel.reltype.endswith(_REL_PARTS):
+            continue
+        part = rel.target_part
+        el = getattr(part, "element", None)
+        if el is not None and id(part) not in seen:
+            seen.add(id(part))
+            yield el
+
+
 def _paragraphs(doc):
-    def from_tables(tables):
-        for t in tables:
-            for row in t.rows:
-                for cell in row.cells:
-                    yield from cell.paragraphs
-                    yield from from_tables(cell.tables)
-    yield from doc.paragraphs
-    yield from from_tables(doc.tables)
-    for s in doc.sections:
-        for part in (s.header, s.footer, s.first_page_header, s.first_page_footer, s.even_page_header, s.even_page_footer):
-            try:
-                if part.is_linked_to_previous:     # no own content (or same as the previous section's)
-                    continue
-                yield from part.paragraphs
-                yield from from_tables(part.tables)
-            except Exception:
-                continue
+    """Every paragraph: body, tables, text boxes, content controls, headers and footers."""
+    for root in _roots(doc):
+        yield from root.iter(_W + "p")
+
+
+def _texts(p) -> list:
+    """The w:t text nodes that belong to paragraph `p` itself, in order (also those inside hyperlinks, smart
+    tags and content controls; not those of a text box anchored in it, nor deleted text)."""
+    out = []
+    for t in p.iter(_W + "t"):
+        a = t.getparent()
+        while a is not None and a is not p:
+            if a.tag in _SKIP:
+                break
+            a = a.getparent()
+        if a is p:
+            out.append(t)
+    return out
+
+
+def canonical(name: str) -> str:
+    """The program's name for a field written in a format: not case-sensitive, spaces allowed, and common other
+    names accepted ({{Employee Name}} → name, {{NIC No}} → nic, {{Ref No}} → letter_no)."""
+    k = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    return ALIASES.get(k, k)
 
 
 def scan_placeholders(path: str) -> list[str]:
-    """Placeholder names in a .docx, in order of first appearance ({{to_date:ymd}} counts as to_date)."""
+    """Field names in a .docx, in order of first appearance ({{to_date:ymd}} counts as to_date)."""
     import docx
     doc = docx.Document(path)
     seen = []
     for p in _paragraphs(doc):
-        for m in PH.finditer(p.text):
-            if m.group(1) not in seen:
-                seen.append(m.group(1))
+        text = "".join(t.text or "" for t in _texts(p))
+        if "{{" not in text:
+            continue
+        for m in PH.finditer(text):
+            name = canonical(m.group(1))
+            if name not in seen:
+                seen.append(name)
     return seen
 
 
-def _replace_in_paragraph(par, values: dict):
-    pos_from = 0
+def _set_text(t, text: str):
+    """Put `text` in the w:t node; line breaks and tabs become Word's own breaks and tabs."""
+    parts = re.split(r"(\n|\t)", text)
+    t.text = parts[0]
+    t.set(_XML_SPACE, "preserve")
+    anchor = t
+    for seg in parts[1:]:
+        if not seg:
+            continue
+        if seg in ("\n", "\t"):
+            el = t.makeelement(_W + ("br" if seg == "\n" else "tab"), {})
+        else:
+            el = t.makeelement(_W + "t", {_XML_SPACE: "preserve"})
+            el.text = seg
+        anchor.addnext(el)
+        anchor = el
+
+
+def _value(name, style, values: dict) -> str:
+    val = values.get(name)
+    day_blank = name == "letter_date" and bool(values.get(DAY_BLANK))
+    if val in (None, ""):
+        return "" if name in QUIET else BLANK
+    if style or day_blank:
+        return format_date(val, style, day_blank)
+    return str(val)
+
+
+def _replace_in_paragraph(p, values: dict) -> bool:
+    """Fill the placeholders of one paragraph; True if a value put a line break into it."""
+    pos_from, breaks = 0, False
     for _guard in range(500):
-        runs = par.runs
-        text = "".join(r.text for r in runs)
+        nodes = _texts(p)
+        text = "".join(t.text or "" for t in nodes)
         m = PH.search(text, pos_from)
         if not m:
-            return
+            return breaks
         start, end = m.span()
-        name, style = m.group(1), m.group(2)
-        val = values.get(name)
-        day_blank = name == "letter_date" and bool(values.get(DAY_BLANK))
-        if val in (None, ""):
-            val = "" if name in QUIET else BLANK
-        elif style or day_blank:
-            val = format_date(val, style, day_blank)
-        else:
-            val = str(val)
+        style = (m.group(2) or "").lower() or None
+        val = _value(canonical(m.group(1)), style, values)
         offset, done_first = 0, False
-        for r in runs:
-            rs, rt = offset, r.text
-            re_ = rs + len(rt)
-            offset = re_
-            if re_ <= start or rs >= end:
+        for t in nodes:
+            ts, tt = offset, t.text or ""
+            te = ts + len(tt)
+            offset = te
+            if te <= start or ts >= end:
                 continue
-            ls, le = max(start - rs, 0), min(end - rs, len(rt))
+            ls, le = max(start - ts, 0), min(end - ts, len(tt))
             if not done_first:
-                r.text = rt[:ls] + val + rt[le:]
+                _set_text(t, tt[:ls] + val + tt[le:])
                 done_first = True
             else:
-                r.text = rt[:ls] + rt[le:]
-        pos_from = start + len(val)
+                _set_text(t, tt[:ls] + tt[le:])
+        breaks = breaks or "\n" in val
+        pos_from = start + len(val.replace("\n", "").replace("\t", ""))
+    return breaks
+
+
+# CT_Compat elements that come before doNotExpandShiftReturn, and CT_Settings elements that come after w:compat
+_COMPAT_BEFORE = ("useSingleBorderforContiguousCells", "wpJustification", "noTabHangInd", "noLeading", "spaceForUL",
+                  "noColumnBalance", "balanceSingleByteDoubleByteWidth", "noExtraLineSpacing",
+                  "doNotLeaveBackslashAlone", "ulTrailSpace")
+_SETTINGS_AFTER_COMPAT = ("docVars", "rsids", "mathPr", "attachedSchema", "themeFontLang", "clrSchemeMapping",
+                          "doNotIncludeSubdocsInStats", "doNotAutoCompressPictures", "forceUpgrade", "captions",
+                          "readModeInkLockDown", "smartTagType", "schemaLibrary", "shapeDefaults",
+                          "doNotEmbedSmartTags", "decimalSymbol", "listSeparator")
+
+
+def no_stretch_before_breaks(doc):
+    """Word's "Don't expand character spaces on a line ending with Shift+Return": in a justified paragraph the
+    line before a line break is not stretched across the page (e.g. a list of conditions in one paragraph)."""
+    from lxml import etree
+    st = doc.settings.element
+    compat = st.find(_W + "compat")
+    if compat is None:
+        compat = etree.Element(_W + "compat")
+        nxt = next((el for el in st if etree.QName(el).localname in _SETTINGS_AFTER_COMPAT
+                    or etree.QName(el).namespace not in (W_NS,)), None)
+        if nxt is not None:
+            nxt.addprevious(compat)
+        else:
+            st.append(compat)
+    if compat.find(_W + "doNotExpandShiftReturn") is not None:
+        return
+    el = etree.Element(_W + "doNotExpandShiftReturn")
+    before = [c for c in compat if etree.QName(c).localname in _COMPAT_BEFORE]
+    if before:
+        before[-1].addnext(el)
+    else:
+        compat.insert(0, el)
 
 
 def fill(template_path: str, out_path: str, values: dict) -> str:
     import docx
     doc = docx.Document(template_path)
-    for p in _paragraphs(doc):
-        if "{{" in p.text:
-            _replace_in_paragraph(p, values)
+    breaks = False
+    for p in list(_paragraphs(doc)):
+        breaks = _replace_in_paragraph(p, values) or breaks
+    if breaks:
+        no_stretch_before_breaks(doc)
     tmp = out_path + ".part.docx"
     doc.save(tmp)
     os.replace(tmp, out_path)

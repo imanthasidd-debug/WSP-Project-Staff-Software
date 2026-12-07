@@ -1,3 +1,4 @@
 PySide6-Essentials==6.12.1
 openpyxl==3.1.5
 python-docx==1.2.0
+comtypes==1.4.17; sys_platform == "win32"

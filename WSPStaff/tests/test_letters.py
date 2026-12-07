@@ -59,3 +59,106 @@ def test_placeholder_split_across_runs_keeps_formatting(tmp_path):
     assert o.paragraphs[0].runs[1].bold
     assert o.sections[0].header.paragraphs[0].text == "Ref A/1"
     assert o.tables[0].cell(0, 0).text == f"{letters.BLANK} / "      # unknown -> dots, quiet field -> nothing
+
+
+def _with_body_xml(tmp_path, xml: str) -> str:
+    """A .docx whose body gets the given WordprocessingML (text boxes, content controls, links…)."""
+    from lxml import etree
+    d = docx.Document()
+    d.add_paragraph("first")
+    wrap = ('<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+            'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + xml + '</w:body>')
+    for el in etree.fromstring(wrap):
+        d.element.body.insert(len(d.element.body) - 1, el)          # before sectPr
+    path = str(tmp_path / "x.docx")
+    d.save(path)
+    return path
+
+
+def _all_text(path) -> str:
+    root = docx.Document(path).element
+    ns = {"w": letters.W_NS}
+    return "|".join("".join(t.text or "" for t in p.iterfind(".//w:t", ns)) for p in root.iter(letters._W + "p")
+                    if not list(p.iter(letters._W + "p"))[1:])
+
+
+def test_text_boxes_content_controls_links_and_deleted_text(tmp_path):
+    src = _with_body_xml(tmp_path, """
+      <w:p><w:r><w:t>Box: </w:t></w:r><w:r><w:pict><wps:txbx><w:txbxContent>
+        <w:p><w:r><w:t>{{name}}</w:t></w:r></w:p></w:txbxContent></wps:txbx></w:pict></w:r></w:p>
+      <w:p><w:sdt><w:sdtContent><w:r><w:t>NIC {{</w:t></w:r><w:r><w:t>nic}}</w:t></w:r></w:sdtContent></w:sdt></w:p>
+      <w:p><w:hyperlink r:id="rId99"><w:r><w:t>{{email}}</w:t></w:r></w:hyperlink></w:p>
+      <w:p><w:del><w:r><w:delText>{{old}}</w:delText></w:r></w:del><w:r><w:t>kept {{emp_no}}</w:t></w:r></w:p>""")
+    assert letters.scan_placeholders(src) == ["name", "nic", "email", "emp_no"]
+    out = letters.fill(src, str(tmp_path / "o.docx"),
+                       {"name": "A.B. SAMPLE", "nic": "199012345678", "email": "a@b.lk", "emp_no": "9900001"})
+    text = _all_text(out)
+    for want in ("A.B. SAMPLE", "NIC 199012345678", "a@b.lk", "kept 9900001"):
+        assert want in text, (want, text)
+    assert "{{" not in text and letters.scan_placeholders(out) == []
+
+
+def test_other_names_and_capitals_for_fields(tmp_path):
+    d = docx.Document()
+    d.add_paragraph("{{Employee Name}} / {{NIC No}} / {{Ref No}} / {{DATE:dmy}} / {{Post}} / {{Emp. No}} / {{flight_no}}")
+    src = str(tmp_path / "a.docx")
+    d.save(src)
+    assert letters.scan_placeholders(src) == ["name", "nic", "letter_no", "letter_date", "designation", "emp_no",
+                                              "flight_no"]
+    vals = {"name": "A SAMPLE", "nic": "1990", "letter_no": "W/1", "letter_date": "2026-12-07",
+            "designation": "Engineer", "emp_no": "99", "flight_no": "UL 225"}
+    o = docx.Document(letters.fill(src, str(tmp_path / "o.docx"), vals))
+    assert o.paragraphs[0].text == "A SAMPLE / 1990 / W/1 / 07.12.2026 / Engineer / 99 / UL 225"
+    for alias, target in letters.ALIASES.items():          # every other name leads to a real field
+        assert target in letters.PLACEHOLDERS or target in letters.EXTRA_LABELS, (alias, target)
+        assert letters.canonical(alias) == target
+
+
+def test_line_breaks_in_values_and_no_stretched_lines(tmp_path):
+    d = docx.Document()
+    d.add_paragraph("Address: {{address}} end")
+    src = str(tmp_path / "a.docx")
+    d.save(src)
+    out = letters.fill(src, str(tmp_path / "o.docx"), {"address": "No. 1, Main Street,\nAmpara"})
+    o = docx.Document(out)
+    p = o.paragraphs[0]._p
+    assert len(p.findall(".//" + letters._W + "br")) == 1
+    assert o.paragraphs[0].text == "Address: No. 1, Main Street,\nAmpara end"
+    compat = o.settings.element.find(letters._W + "compat")
+    assert compat is not None and compat.find(letters._W + "doNotExpandShiftReturn") is not None
+    # without line breaks the format's settings are left alone
+    o = docx.Document(letters.fill(src, str(tmp_path / "p.docx"), {"address": "Ampara"}))
+    compat = o.settings.element.find(letters._W + "compat")
+    assert compat is None or compat.find(letters._W + "doNotExpandShiftReturn") is None
+    # the built-in formats have it set
+    b = docx.Document(letters.builtin_template("Appointment letter", str(tmp_path)))
+    assert b.settings.element.find(letters._W + "compat").find(letters._W + "doNotExpandShiftReturn") is not None
+
+
+def test_pdf_engines_and_errors(tmp_path, monkeypatch):
+    import pytest
+
+    from wspstaff import pdf
+    with pytest.raises(pdf.PdfError):
+        pdf.to_pdf(str(tmp_path / "missing.docx"))
+    src = str(tmp_path / "a.docx")
+    docx.Document().save(src)
+    monkeypatch.setattr(pdf, "engines", lambda: [])
+    with pytest.raises(pdf.PdfError, match="Microsoft Word"):
+        pdf.to_pdf(src)
+
+
+def test_letter_to_pdf_with_libreoffice(tmp_path):
+    import pytest
+
+    from wspstaff import pdf
+    if not pdf.soffice_path():
+        pytest.skip("LibreOffice is not installed")
+    t = "Appointment letter"
+    p = letters.builtin_template(t, str(tmp_path))
+    names = letters.scan_placeholders(p)
+    out = letters.fill(p, str(tmp_path / "filled.docx"), {n: f"<{n}>" for n in names})
+    made = pdf.to_pdf(out, str(tmp_path / "letter.pdf"), engine="libreoffice")
+    with open(made, "rb") as f:
+        assert f.read(5) == b"%PDF-"

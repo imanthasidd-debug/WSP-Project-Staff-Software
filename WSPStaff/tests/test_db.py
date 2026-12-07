@@ -136,3 +136,33 @@ def test_older_database_is_migrated(tmp_path):
     assert db.conn.execute("SELECT letter_type FROM letters").fetchone()[0] == "Service certificate"
     assert int(db.get_meta("schema_version")) == SCHEMA_VERSION
     db.close()
+
+
+def test_letter_values_from_records_and_earlier_letters(db, tmp_path):
+    from wspstaff import letters
+    pid, eid = _staff(db)
+    db.save_project({"id": pid, "cost_centre": "9001", "name": "Sample Valley WSP", "director": "Eng. P. Director"})
+    db.save_employee({"id": eid, "work_place": "Ampara", "mobile": "0770000000", "email": "a@b.lk"})
+    other = db.save_employee({"emp_no": "9900002", "name": "B SAMPLE", "designation": "Driver", "project_id": pid,
+                              "work_place": "ampara "})
+    away = db.save_employee({"emp_no": "9900003", "name": "C SAMPLE", "designation": "Driver", "project_id": pid,
+                             "work_place": "Kandy"})
+    db.add_contract({"employee_id": eid, "kind": "Initial appointment", "start_date": "2024-01-02",
+                     "end_date": "2026-12-31"})
+    emp = db.get_employee(eid)
+    v = letters.context(db, emp, db.get_project(pid), letter_type="Appointment letter")
+    assert (v["report_by"], v["mobile"], v["email"], v["project_director"]) == \
+        ("02 Jan 2024", "0770000000", "a@b.lk", "Eng. P. Director")
+    assert letters.context(db, emp, db.get_project(pid), letter_type="Service certificate")["report_by"] in ("", None)
+    # the office and region typed in a letter for another staff member at the same project and work place
+    db.add_letter({"letter_no": "A/1", "letter_type": "Contract extension letter", "employee_id": other,
+                   "fields": {"office_si": "අම්පාර", "region_si": "නැගෙනහිර", "subject": "not shared"}})
+    db.add_letter({"letter_no": "A/2", "letter_type": "Contract extension letter", "employee_id": away,
+                   "fields": {"office_si": "මහනුවර", "region_si": "මධ්‍යම"}})
+    mem = letters.remembered(db, emp)
+    assert mem.get("office_si") == "අම්පාර" and "subject" not in mem
+    assert mem.get("region_si") in ("නැගෙනහිර", "මධ්‍යම")             # the region needs the project only
+    # the staff member's own earlier letter comes first
+    db.add_letter({"letter_no": "A/3", "letter_type": "Contract extension letter", "employee_id": eid,
+                   "fields": {"office_si": "අම්පාර කාර්යාලය"}})
+    assert letters.remembered(db, emp)["office_si"] == "අම්පාර කාර්යාලය"

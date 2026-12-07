@@ -44,14 +44,18 @@ class LettersPage(Page):
         bar.addStretch(1)
         self.b_new = icon_button("New letter…", "mail", primary=True)
         self.b_new.clicked.connect(lambda: self.main.open_letter())
-        self.b_open = icon_button("Open letter", "open")
+        self.b_open = icon_button("Open letter", "open", tooltip="Open the issued letter in Word")
         self.b_open.clicked.connect(self._open_letter)
+        self.b_pdf = icon_button("View PDF", "view", tooltip="See the issued letter as a PDF")
+        self.b_pdf.clicked.connect(lambda: self._letter_pdf(save=False))
+        self.b_save_pdf = icon_button("Save as PDF…", "download", tooltip="Save the issued letter as a PDF file")
+        self.b_save_pdf.clicked.connect(lambda: self._letter_pdf(save=True))
         self.b_staff = icon_button("Staff member", "person")
         self.b_staff.clicked.connect(self._open_staff)
         self.b_export = icon_button("Export", "export")
         self.b_export.clicked.connect(self._export)
         self.b_new.hide()               # the header has "New letter"
-        for b in (self.b_open, self.b_staff, self.b_export):
+        for b in (self.b_pdf, self.b_save_pdf, self.b_open, self.b_staff, self.b_export):
             bar.addWidget(b)
         rl.addLayout(bar)
         self.table = DataTable(REG_COLS, table_id="letters", hidden=("template", "created_at", "_emp_no"),
@@ -107,7 +111,9 @@ class LettersPage(Page):
                            "<code>{{name}}</code>. Double-click a row to copy it. Any other name you invent, such as "
                            "<code>{{flight_no}}</code>, becomes a box to fill in when the letter is issued.<br>"
                            "Dates can be given a style: <code>{{to_date:ymd}}</code> → 2027.03.31, "
-                           "<code>{{to_date:dmy}}</code> → 31.03.2027, <code>{{to_date:month_si}}</code> → 2027 මාර්තු.",
+                           "<code>{{to_date:dmy}}</code> → 31.03.2027, <code>{{to_date:month_si}}</code> → 2027 මාර්තු.<br>"
+                           "Capitals and spaces do not matter, and usual other names work too: "
+                           "<code>{{Employee Name}}</code>, <code>{{NIC No}}</code>, <code>{{Ref No}}</code>.",
                            "Muted"))
         self.ph_table = DataTable([("ph", "Field", "text"), ("meaning", "Filled with", "text")], table_id=None,
                                   widths={"ph": 190}, multi=False)
@@ -163,7 +169,8 @@ class LettersPage(Page):
 
     def _buttons(self, *_):
         sel = self.table.selected_rows()
-        self.b_open.setEnabled(bool(sel and sel[0].get("document_id")))
+        for b in (self.b_open, self.b_pdf, self.b_save_pdf):
+            b.setEnabled(bool(sel and sel[0].get("document_id")))
         self.b_staff.setEnabled(bool(sel and sel[0].get("employee_id")))
         f = self._sel_fmt()
         self.b_edit.setEnabled(bool(f))
@@ -175,18 +182,30 @@ class LettersPage(Page):
         return s[0] if s else None
 
     # ------------------------------------------------------------------ register actions
-    def _open_letter(self):
+    def _letter_doc(self):
+        """The selected letter's Word file (from the staff member's documents), or None after saying why."""
         sel = self.table.selected_rows()
         if not sel:
-            return
+            return None, None
         r = sel[0]
         doc = next((d for d in self.main.db.list_documents("employee", r["employee_id"]) if d["id"] == r.get("document_id")),
                    None)
-        if not doc:
+        if not doc or not os.path.exists(doc["path"]):
             info(self, "Letter", "The Word file of this letter is no longer in the staff member's documents.",
                  kind="warning")
-            return
-        open_file(self, doc["path"])
+            return r, None
+        return r, doc
+
+    def _open_letter(self):
+        r, doc = self._letter_doc()
+        if doc:
+            open_file(self, doc["path"])
+
+    def _letter_pdf(self, save=False):
+        from .. import pdf
+        r, doc = self._letter_doc()
+        if doc:
+            pdf.view_or_save(self, doc["path"], save, what=f"letter {r.get('letter_no') or ''}".strip(), main=self.main)
 
     def _open_staff(self):
         sel = self.table.selected_rows()

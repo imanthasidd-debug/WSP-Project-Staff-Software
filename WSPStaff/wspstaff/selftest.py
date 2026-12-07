@@ -121,6 +121,20 @@ def run_selftest(report: str | None = None) -> int:
             out = letters.fill(src, os.path.join(tmp, f"out {t}.docx"), vals)
             assert not letters.scan_placeholders(out)
 
+    def letters_as_pdf():
+        from . import letters, pdf
+        if sys.platform == "win32":
+            import importlib
+            importlib.import_module("comtypes.client")  # Word is driven through it: it must be in the program
+        if not pdf.engines():
+            return                                      # no Word or LibreOffice on this PC: nothing more to try
+        out = os.path.join(tmp, "out Service certificate.docx")
+        if not os.path.exists(out):
+            out = letters.fill(letters.builtin_template("Service certificate", tmp), out, {})
+        made = pdf.to_pdf(out, os.path.join(tmp, "letter.pdf"))
+        with open(made, "rb") as f:
+            assert f.read(5) == b"%PDF-", "the PDF is not a PDF"
+
     def circular_texts():
         from . import circulars
         docs = circulars.load_all()
@@ -172,6 +186,7 @@ def run_selftest(report: str | None = None) -> int:
 
     for name, fn in (("database and users", db_and_users), ("Excel import", import_list),
                      ("extension workflow", workflow), ("letter formats (Word)", letter_formats),
+                     ("letters as PDF", letters_as_pdf),
                      ("circular texts", circular_texts),
                      ("Excel reports", excel_reports), ("windows and pages", windows)):
         if "db" not in state and name != "database and users":

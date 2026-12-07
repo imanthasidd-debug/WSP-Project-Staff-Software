@@ -12,6 +12,9 @@ APP_TAGLINE = "Project staff, contract extensions and approvals"
 ORG_NAME = "National Water Supply & Drainage Board"
 ORG_SHORT = "NWSDB"
 VERSION = "1.0.0"
+# shown in Data & Settings → About only
+CREDITS = ("Developed by Eng. Imantha Dilshan as advised by the Deputy General Manager (DC), "
+           "Eng. Lasantha Rupasinghe.")
 
 # ---------------------------------------------------------------- fixed colours
 SIDEBAR = "#0B1F3A"

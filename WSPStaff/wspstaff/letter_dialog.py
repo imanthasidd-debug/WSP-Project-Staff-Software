@@ -1,8 +1,8 @@
 """Letter window: choose the letter type, format and staff member, check the filled-in values,
-preview in Word, then issue (numbered, saved to the staff member's documents and the letters register)."""
+preview it as a PDF (or open it in Word), save a PDF, then issue it (numbered, saved to the staff member's
+documents and the letters register)."""
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 from datetime import date
@@ -11,7 +11,7 @@ from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QLabel, QLineEdit, QPlainTextEdit,
                                QScrollArea, QVBoxLayout, QWidget)
 
-from . import letters, logic, theme
+from . import letters, logic, pdf, theme
 from .dialogs import AppDialog, FormGrid, ask, error, info, open_file
 from .widgets import SETTINGS, Banner, DateField
 
@@ -124,7 +124,12 @@ class LetterDialog(AppDialog):
 
         self.add_button("Open format", "open", slot=self._open_format, left=True)
         self.add_button("Cancel", slot=self.reject)
-        self.add_button("Preview in Word", "view", slot=self._preview)
+        b = self.add_button("Open in Word", "doc", slot=self._preview)
+        b.setToolTip("Open the filled-in letter in Word, e.g. to check it or make a one-off change")
+        b = self.add_button("Save as PDF…", "download", slot=self._save_pdf)
+        b.setToolTip("Save the filled-in letter as a PDF file")
+        b = self.add_button("Preview PDF", "view", slot=self._preview_pdf)
+        b.setToolTip("See the filled-in letter as a PDF, exactly as it will print")
         self.b_issue = self.add_button("Issue letter", "send", kind="primary", slot=self._issue, default=True)
 
         self._want_ext = extension_id
@@ -279,19 +284,6 @@ class LetterDialog(AppDialog):
         w.setStyleSheet("" if v else f"background: {theme.BANNER_WARN_BG};")
         self._loading = False
 
-    def _remembered(self, eid) -> dict:
-        """Values typed in this staff member's earlier letters (newest first) for fields the records do not keep."""
-        mem = {}
-        for r in self.db.list_letters(eid):
-            try:
-                fields = json.loads(r.get("fields") or "{}")
-            except ValueError:
-                continue
-            for k, v in (fields or {}).items():
-                if k in letters.REMEMBER and k not in mem and v and v != letters.BLANK:
-                    mem[k] = v
-        return mem
-
     def _refill(self):
         eid = self.f_emp.value()
         emp = self.db.get_employee(eid) if eid else None
@@ -299,7 +291,7 @@ class LetterDialog(AppDialog):
         if emp:
             proj = self.db.get_project(emp.get("project_id"))
             self.ctx = letters.context(self.db, emp, proj, ext, self.main.user, self.letter_type)
-            for k, v in self._remembered(eid).items():
+            for k, v in letters.remembered(self.db, emp).items():
                 if not self.ctx.get(k):
                     self.ctx[k] = v
         else:
@@ -335,16 +327,52 @@ class LetterDialog(AppDialog):
         os.makedirs(folder, exist_ok=True)
         return letters.fill(self.tpl_path, os.path.join(folder, name), v)
 
+    def _need_staff(self) -> bool:
+        if self.f_emp.value():
+            return True
+        info(self, "Staff member", "Choose the staff member first, so that the letter is filled in with their "
+             "details.", kind="warning")
+        self.f_emp.setFocus()
+        return False
+
     def _preview(self):
-        try:
-            path = self._render(os.path.join(tempfile.gettempdir(), "WSPStaff", "preview"))
-        except PermissionError:
-            info(self, "Preview", "The previous preview is still open in Word. Close it and try again.", kind="warning")
+        if not self._need_staff():
             return
+        try:
+            path = self._render(pdf.preview_dir())
         except Exception as e:  # noqa: BLE001
             error(self, "Preview failed", e)
             return
         open_file(self, path)
+
+    def _render_pdf(self, pdf_path=None) -> str | None:
+        """The filled-in letter as a PDF (in a new preview folder each time, so an open preview never blocks it)."""
+        try:
+            src = self._render(pdf.preview_dir())
+        except Exception as e:  # noqa: BLE001
+            error(self, "The letter could not be made", e)
+            return None
+        return pdf.make_pdf(self, src, pdf_path, what=f"the {self.letter_type.lower()}")
+
+    def _preview_pdf(self):
+        if not self._need_staff():
+            return
+        out = self._render_pdf()
+        if out:
+            open_file(self, out)
+
+    def _save_pdf(self):
+        if not self._need_staff():
+            return
+        v = self.values()
+        emp_name = (self.db.get_employee(self.f_emp.value()) or {}).get("name") or "staff"
+        name = letters.safe_filename(f"{v['letter_no'].replace('/', '-')} {self.letter_type} - {emp_name}") + ".pdf"
+        path = pdf.ask_save_path(self, name)
+        if not path:
+            return
+        out = self._render_pdf(path)
+        if out:
+            self.main.toast(f"Saved {os.path.basename(out)}", open_path=out)
 
     def _issue(self):
         eid = self.f_emp.value()

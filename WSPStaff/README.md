@@ -56,7 +56,8 @@ should read `RESULT: PASSED`.
 6. For the Sinhala letters, enter each project's **Sinhala name** and **Sinhala short name** (Projects → edit), and
    each staff member's **Name in Sinhala** and **Designation in Sinhala** (Staff → edit). A Sinhala designation
    entered for one staff member is suggested for others with the same designation. Values typed into a letter are
-   also remembered for that staff member's next letter.
+   also remembered for that staff member's next letter. The regional office and the office attached to are also
+   suggested for other staff of the same project and work place.
 
 `samples/Sample staff list.xlsx` is a made-up list with the same columns as the real one. You can use it to try
 the program.
@@ -156,8 +157,14 @@ Click **Staff → New appointment** and enter the details.
 | Foreign travel approval | Simple built-in format until the office uploads its own | English |
 | Other letter | Subject and text typed in | English |
 
-Then choose the staff member. The program fills in everything it knows. Anything it does not know becomes a box
-for you to fill in. Use **Preview in Word** to check the letter, then **Issue letter**. The program then:
+Then choose the staff member. The program fills in everything it knows from the staff record, the contracts, the
+project, its Cabinet decision and the letter settings. Anything it does not know becomes a box for you to fill in.
+Check the letter with one of these buttons:
+- **Preview PDF** shows the filled-in letter as a PDF, exactly as it will print.
+- **Save as PDF…** saves that PDF, for example to e-mail it.
+- **Open in Word** opens the filled-in letter in Word, for a one-off change.
+
+Then click **Issue letter**. The program then:
 - gives the letter the next number, for example `WSP/HRO/EXT/2026/0001`
 - saves it in the staff member's documents
 - adds it to the **Letters register**
@@ -169,6 +176,12 @@ The program works out:
   day of service (the working day before it). The release letter quotes the date of the end of service letter.
 - **Service certificate:** the period of service, the project with its dates (add any earlier projects in the box),
   and the cause of leaving (from the staff member's status).
+
+A letter already issued can be seen or saved as a PDF too: select it in the **Letters register** (or in the staff
+member's **Letters** tab) and click **View PDF** or **Save as PDF…**.
+
+The PDF is made by **Microsoft Word** on the PC, so it looks the same as the letter printed from Word. Where Word is
+not installed, LibreOffice is used if it is. With neither, use **Open in Word** and save the PDF from Word.
 
 The office's letters print the date with the day left blank (for example `2026.09.`) for the signing officer to
 write in. Untick **Leave the day of the date blank** to print the full date.
@@ -188,7 +201,11 @@ Until you upload your own formats, the program uses simple built-in ones. To use
 2. Type a field name in double curly brackets wherever the program should fill something in, for example
    `{{name}}` or `{{contract_end}}`. The field names are listed below. You can use the same field as many times
    as you need. Formatting is kept: if `{{name}}` is bold, the name prints bold.
-   - Fields work in the body, in tables, and in headers and footers.
+   - Fields work in the body, in tables, in text boxes, in content controls, and in headers and footers.
+   - Capitals and spaces do not matter, and the usual other names are understood: `{{Employee Name}}`,
+     `{{NIC No}}`, `{{Ref No}}`, `{{Post}}`, `{{Emp. No}}`, `{{Date}}` and so on fill the same as `{{name}}`,
+     `{{nic}}`, `{{letter_no}}`, `{{designation}}`, `{{emp_no}}` and `{{letter_date}}`.
+   - A value with more than one line, such as the postal address, prints line by line.
    - A date field can be given a style after a colon: `{{to_date:ymd}}` prints 2027.03.31, `{{to_date:dmy}}`
      31.03.2027, `{{to_date:long}}` 31 March 2027 and `{{to_date:month_si}}` 2027 මාර්තු. Without a style it
      prints 31 Mar 2027.
@@ -214,6 +231,8 @@ can use it as a starting point.
 | `{{office_name}}` `{{office_sub}}` `{{office_address}}` | Letter head (**Data & Settings → Letters**) |
 | `{{signatory_name}}` `{{signatory_designation}}` `{{signatory_for}}` | Signing officer |
 | `{{copies_to}}` `{{prepared_by}}` | Copies, signed-in user |
+| `{{mobile}}` `{{email}}` `{{project_director}}` | Mobile No., e-mail, the project's Project Director |
+| `{{extension_ref}}` `{{cabinet_until}}` | Extension request No., project period approved by the Cabinet until |
 | `{{name_si}}` `{{title_si}}` `{{designation_si}}` `{{address}}` | Name in Sinhala, මයා / මිය / මෙනවිය, designation in Sinhala, postal address |
 | `{{project_si}}` `{{project_short_si}}` | Project name and short name in Sinhala |
 | `{{signatory_name_si}}` `{{signatory_designation_si}}` `{{gm_name_si}}` `{{gm_designation_si}}` | Signing officer and General Manager in Sinhala |

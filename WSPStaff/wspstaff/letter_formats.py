@@ -221,6 +221,8 @@ class _Doc:
         _insert_ordered(par._p.get_or_add_pPr(), bdr, _PPR_ORDER)
 
     def save(self, path: str) -> str:
+        from .letters import no_stretch_before_breaks
+        no_stretch_before_breaks(self.doc)
         self.doc.save(path)
         return path
 

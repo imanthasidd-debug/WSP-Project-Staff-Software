@@ -9,7 +9,7 @@ from datetime import datetime
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLineEdit, QPlainTextEdit, QSpinBox,
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
 from .. import letters, logic, runtime, theme
@@ -403,6 +403,12 @@ class SettingsPage(Page):
         row.addWidget(b)
         row.addStretch(1)
         c.lay.addLayout(row)
+        credit = QLabel(theme.CREDITS)
+        credit.setObjectName("Credits")
+        credit.setWordWrap(True)
+        credit.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        credit.setStyleSheet(f"color: {theme.FAINT}; font-size: 8pt; background: transparent; margin-top: 6px;")
+        c.lay.addWidget(credit)
         lay.addWidget(c)
         lay.addStretch(1)
         self.tabs.addTab(outer, "About")

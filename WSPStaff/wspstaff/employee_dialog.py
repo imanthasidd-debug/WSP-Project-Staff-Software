@@ -3,6 +3,7 @@ letters and history. With no id it is the 'New appointment' form, which also rec
 contract and can go straight on to the appointment letter."""
 from __future__ import annotations
 
+import os
 from datetime import date, timedelta
 
 from PySide6.QtCore import Qt
@@ -256,10 +257,14 @@ class EmployeeDialog(AppDialog):
         bar.addStretch(1)
         self.b_l_new = icon_button("New letter…", "mail", primary=True)
         self.b_l_new.clicked.connect(self._letter_menu)
-        self.b_l_open = icon_button("Open", "open")
+        self.b_l_open = icon_button("Open", "open", tooltip="Open the letter in Word")
         self.b_l_open.clicked.connect(lambda: self._open_letter(self._sel(self.l_table)))
-        bar.addWidget(self.b_l_new)
-        bar.addWidget(self.b_l_open)
+        self.b_l_pdf = icon_button("View PDF", "view", tooltip="See the letter as a PDF")
+        self.b_l_pdf.clicked.connect(lambda: self._open_letter(self._sel(self.l_table), pdf=True))
+        self.b_l_save_pdf = icon_button("Save as PDF…", "download", tooltip="Save the letter as a PDF file")
+        self.b_l_save_pdf.clicked.connect(lambda: self._open_letter(self._sel(self.l_table), pdf=True, save=True))
+        for b in (self.b_l_new, self.b_l_pdf, self.b_l_save_pdf, self.b_l_open):
+            bar.addWidget(b)
         lay.addLayout(bar)
         self.l_table = DataTable([("letter_no", "Letter No.", "text"), ("letter_date", "Date", "date"),
                                   ("letter_type", "Type", "text"), ("subject", "Subject", "text"),
@@ -457,7 +462,8 @@ class EmployeeDialog(AppDialog):
         self.b_x_new.setVisible(m.can("ext_create"))
         self.b_x_open.setEnabled(bool(self.x_table.selected_rows()))
         self.b_l_new.setVisible(m.can("ext_letter"))
-        self.b_l_open.setEnabled(bool(self.l_table.selected_rows()))
+        for b in (self.b_l_open, self.b_l_pdf, self.b_l_save_pdf):
+            b.setEnabled(bool(self.l_table.selected_rows()))
 
     # ================================================================== profile helpers
     def _nic_changed(self, *_):
@@ -744,11 +750,15 @@ class EmployeeDialog(AppDialog):
         self._after_child()
         self.tabs.setCurrentIndex(TAB_KEYS.index("letters"))
 
-    def _open_letter(self, row):
+    def _open_letter(self, row, pdf=False, save=False):
         if not row:
             return
         doc = next((d for d in self.db.list_documents("employee", self.emp_id) if d["id"] == row.get("document_id")), None)
-        if doc:
+        if doc and pdf and os.path.exists(doc["path"]):
+            from . import pdf as pdf_mod
+            pdf_mod.view_or_save(self, doc["path"], save, what=f"letter {row.get('letter_no') or ''}".strip(),
+                                 main=self.main)
+        elif doc:
             from .dialogs import open_file
             open_file(self, doc["path"])
         else:
