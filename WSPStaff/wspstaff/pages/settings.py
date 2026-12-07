@@ -254,14 +254,20 @@ class SettingsPage(Page):
     # ================================================================== letters
     def _letters_tab(self):
         outer, _sa, _b, lay = scroll_page(margins=(0, 12, 8, 8))
-        c = Card("Letter head and signature", "Filled into every letter ({{office_name}}, {{signatory_name}} …). The "
-                 "Word formats themselves are managed in Letters → Letter formats.")
+        c = Card("Letter head and signature", "Filled into the letters ({{signatory_name}}, {{signatory_name_si}} …). "
+                 "The built-in formats print the Water Supply Projects Division letter head; the office name and "
+                 "address below are for uploaded formats that use {{office_name}}. The Word formats themselves are "
+                 "managed in Letters → Letter formats.")
         g = FormGrid(1)
         self.let_w = {}
         for k, lbl in (("letter_office_name", "Office name"), ("letter_office_sub", "Division / office"),
                        ("letter_office_address", "Address / telephone"), ("letter_signatory_name", "Signing officer"),
                        ("letter_signatory_designation", "Signing officer's designation"),
                        ("letter_signatory_for", "Signs for (e.g. for General Manager)"),
+                       ("letter_signatory_name_si", "Signing officer (Sinhala)"),
+                       ("letter_signatory_designation_si", "Signing officer's designation (Sinhala)"),
+                       ("letter_gm_name_si", "General Manager (Sinhala, approves extensions)"),
+                       ("letter_gm_designation_si", "General Manager's designation (Sinhala)"),
                        ("letter_copies_to", "Copies to"), ("letter_prefix", "Letter number prefix")):
             w = QPlainTextEdit() if k in ("letter_copies_to", "letter_office_address") else QLineEdit()
             if isinstance(w, QPlainTextEdit):

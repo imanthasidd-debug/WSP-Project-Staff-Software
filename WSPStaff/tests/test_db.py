@@ -79,19 +79,60 @@ def test_cabinet_sets_project_closing(db):
 def test_letters_register_and_formats(db, tmp_path):
     from wspstaff import letters
     pid, eid = _staff(db)
-    no = letters.next_letter_no(db, "Service letter")
-    assert no.endswith("/SL/" + no.split("/")[-2] + "/0001")
+    no = letters.next_letter_no(db, "Service certificate")
+    assert no.endswith("/SC/" + no.split("/")[-2] + "/0001")
     emp = db.get_employee(eid)
-    path = letters.fill(letters.builtin_template("Service letter", str(tmp_path)), str(tmp_path / "out.docx"),
+    path = letters.fill(letters.builtin_template("Service certificate", str(tmp_path)), str(tmp_path / "out.docx"),
                         {**letters.context(db, emp, db.get_project(pid)), "letter_no": no, "purpose": "a bank loan"})
-    lid = db.add_letter({"letter_no": no, "letter_date": "2026-12-03", "letter_type": "Service letter",
-                         "employee_id": eid, "subject": "Service letter"}, path)
+    lid = db.add_letter({"letter_no": no, "letter_date": "2026-12-03", "letter_type": "Service certificate",
+                         "employee_id": eid, "subject": "Service certificate"}, path)
     assert db.list_letters(eid)[0]["id"] == lid
-    assert letters.next_letter_no(db, "Service letter").endswith("0002")
+    assert letters.next_letter_no(db, "Service certificate").endswith("0002")
     docs = db.list_documents("employee", eid)
     assert len(docs) == 1 and os.path.exists(docs[0]["path"])
     with pytest.raises(ValueError):
-        db.save_template({"letter_type": "Service letter", "name": "x"}, str(tmp_path / "x.doc"))
+        db.save_template({"letter_type": "Service certificate", "name": "x"}, str(tmp_path / "x.doc"))
     sign_in(db, "pd")
     with pytest.raises(AccessError):                  # level 3 cannot change letter formats
-        db.save_template({"letter_type": "Service letter", "name": "x"}, path)
+        db.save_template({"letter_type": "Service certificate", "name": "x"}, path)
+
+
+def test_letter_context_for_the_office_formats(db):
+    from wspstaff import letters
+    pid, eid = _staff(db)
+    db.save_employee({"id": eid, "designation_si": "ඉංජිනේරු (සිවිල්)", "name_si": "ඒ. සාම්පල්", "title": "Mr."})
+    other = db.save_employee({"emp_no": "9900002", "name": "B SAMPLE", "designation": "Engineer (Civil)", "project_id": pid})
+    db.add_contract({"employee_id": eid, "kind": "Initial appointment", "start_date": "2024-01-01",
+                     "end_date": "2026-12-31", "letter_no": "WSP/APP/7", "letter_date": "2023-12-15"})
+    emp = db.get_employee(eid)
+    v = letters.context(db, emp, db.get_project(pid), letter_type="Contract extension letter")
+    # the extension is not recorded yet: it starts the day after the present contract
+    assert (v["current_end"], v["from_date"], v["to_date"]) == ("31 Dec 2026", "01 Jan 2027", "")
+    assert (v["appointment_letter_no"], v["appointment_letter_date"]) == ("WSP/APP/7", "15 Dec 2023")
+    assert v["name_si"] == "ඒ. සාම්පල්" and v["title_si"] == "මයා"
+    assert letters.derive("current_end", {"from_date": "2027-04-01"}) == "31 Mar 2027"
+    # Sinhala designation suggested from other staff with the same designation
+    assert letters.context(db, db.get_employee(other), db.get_project(pid))["designation_si"] == "ඉංජිනේරු (සිවිල්)"
+    # end of service: the status date, and the last working day before it
+    db.save_employee({"id": eid, "status": "Resigned", "status_date": "2026-08-10"})       # a Monday
+    v = letters.context(db, db.get_employee(eid), db.get_project(pid), letter_type="End of service letter")
+    assert (v["service_end"], v["last_day"]) == ("10 Aug 2026", "07 Aug 2026")
+    assert v["leaving_reason"] == "Resignation" and v["reason_si"] == letters.CHOICES["reason_si"][1]
+    assert v["projects_served"].startswith("Sample Valley WSP.\nFrom ") and v["projects_served"].endswith("10.08.2026")
+
+
+def test_older_database_is_migrated(tmp_path):
+    from wspstaff.db import SCHEMA_VERSION, Database
+    path = str(tmp_path / "old.db")
+    db = Database(path)
+    db.conn.execute("INSERT INTO letters (letter_no, letter_type) VALUES ('A/1', 'Service letter')")
+    for table, col in (("employees", "name_si"), ("employees", "designation_si"), ("projects", "name_si"),
+                       ("projects", "short_name_si")):
+        db.conn.execute(f"ALTER TABLE {table} DROP COLUMN {col}")
+    db.set_meta("schema_version", 1)
+    db.close()
+    db = Database(path)
+    assert "name_si" in {r[1] for r in db.conn.execute("PRAGMA table_info(employees)")}
+    assert db.conn.execute("SELECT letter_type FROM letters").fetchone()[0] == "Service certificate"
+    assert int(db.get_meta("schema_version")) == SCHEMA_VERSION
+    db.close()

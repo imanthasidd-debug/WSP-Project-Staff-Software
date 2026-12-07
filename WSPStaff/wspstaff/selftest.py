@@ -109,7 +109,10 @@ def run_selftest(report: str | None = None) -> int:
         db.verify_user("admin", "Admin#2026x")
 
     def letter_formats():
+        from . import letter_formats as formats
         from . import letters
+        for name in ("letterhead_wsp.png", "letterhead_nwsdb.png"):
+            assert os.path.exists(formats.asset(name)), f"letter head picture missing: {name}"
         db = state["db"]
         emp = db.find_employee(emp_no="9900001")
         for t in letters.LETTER_TYPES:
@@ -148,7 +151,7 @@ def run_selftest(report: str | None = None) -> int:
         from .letter_dialog import LetterDialog
         eid = db.find_employee(emp_no="9900002")["id"]
         for d in (EmployeeDialog(w, eid), EmployeeDialog(w, None), ExtensionDialog(w, None, eid),
-                  LetterDialog(w, eid, "Service letter")):
+                  LetterDialog(w, eid, "Service certificate"), LetterDialog(w, eid, "End of service letter")):
             d.show()
             app.processEvents()
             d.done(0)

@@ -97,6 +97,10 @@ class EmployeeDialog(AppDialog):
         f["name"] = g.add("Name with initials *", QLineEdit(), span=2)
         f["name"].setPlaceholderText("e.g. H.M.K. Perera")
         f["full_name"] = g.add("Full name", QLineEdit(), span=2)
+        f["name_si"] = g.add("Name in Sinhala", QLineEdit(), span=2,
+                             tip="Name with initials in Sinhala, for the Sinhala letters (extension, end of service, "
+                                 "release). Write the name only: මයා / මිය is added from the title.")
+        f["name_si"].setPlaceholderText("e.g. ඒ.බී. පෙරේරා")
         f["nic"] = g.add("NIC No.", QLineEdit(), tip="Old (9 digits + V/X) or new (12 digits). Date of birth and "
                                                     "gender are read from it.")
         self.nic_lbl = QLabel()
@@ -108,6 +112,9 @@ class EmployeeDialog(AppDialog):
 
         g.section("Appointment")
         f["designation"] = g.add("Designation *", combo(self.db.distinct("designation"), editable=True))
+        f["designation_si"] = g.add("Designation in Sinhala", combo(self.db.distinct("designation_si"), editable=True),
+                                    tip="For the Sinhala letters, e.g. ලිපිකරු/ය.ලේඛක. If it is left empty, the letters "
+                                        "use the Sinhala designation given to other staff with the same designation.")
         f["project_id"] = g.add("Cost centre / project *", combo(
             [(p["id"], f"{p.get('cost_centre') or ''} – {p['name']}".strip(" –")) for p in m.visible_projects()]))
         f["work_place"] = g.add("Current work place", combo(self.db.distinct("work_place"), editable=True))

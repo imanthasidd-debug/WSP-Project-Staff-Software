@@ -2,21 +2,39 @@
 preview in Word, then issue (numbered, saved to the staff member's documents and the letters register)."""
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 from datetime import date
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QCompleter, QFrame, QLabel, QLineEdit, QPlainTextEdit,
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QLabel, QLineEdit, QPlainTextEdit,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from . import letters, logic, theme
 from .dialogs import AppDialog, FormGrid, ask, error, info, open_file
-from .widgets import Banner, DateField
+from .widgets import SETTINGS, Banner, DateField
 
-MULTILINE = {"body", "copies_to", "office_address", "addressed_to"}
-HEAD_KEYS = {"office_name", "office_sub", "office_address", "signatory_name", "signatory_designation",
-             "signatory_for", "copies_to", "prepared_by"}
+DAY_BLANK_KEY = "letters/day_blank"
+
+
+def _get(w) -> str:
+    if isinstance(w, QPlainTextEdit):
+        return w.toPlainText()
+    if isinstance(w, QComboBox):
+        return w.currentText()
+    return w.text()
+
+
+def _set(w, v: str):
+    if isinstance(w, QPlainTextEdit):
+        w.setPlainText(v)
+    elif isinstance(w, QComboBox):
+        w.setEditText(v)
+        w.lineEdit().setCursorPosition(0)
+    else:
+        w.setText(v)
+        w.setCursorPosition(0)
 
 
 class EmployeePicker(QComboBox):
@@ -79,6 +97,11 @@ class LetterDialog(AppDialog):
                                                           "number used in the office.")
         self.f_date = g.add("Letter date", DateField())
         self.f_date.set_value(date.today())
+        self.f_day_blank = g.add("", QCheckBox("Leave the day of the date blank (e.g. 2026.09.) for the signing "
+                                               "officer to write in"), span=2)
+        self.f_day_blank.setChecked(QSettings(*SETTINGS).value(DAY_BLANK_KEY, True, type=bool))
+        self.f_day_blank.setToolTip("As in the office's letters: the date is completed by hand when the letter is "
+                                    "signed. The letters register keeps the letter date above.")
         self.body.addLayout(g)
 
         self.banner = Banner("info")
@@ -125,7 +148,7 @@ class LetterDialog(AppDialog):
         rows = [r for r in self.db.list_templates() if r["letter_type"] == t and r["active"]]
         for r in sorted(rows, key=lambda r: r.get("updated_at") or "", reverse=True):
             self.f_tpl.addItem(r["name"], r["id"])
-        self.f_tpl.addItem("Built-in default format", "builtin")
+        self.f_tpl.addItem(letters.builtin_name(t) + (" format" if t not in letters.OFFICIAL else ""), "builtin")
         self.f_tpl.blockSignals(False)
         self.f_no.setText(letters.next_letter_no(self.db, t))
         is_ext = t == "Contract extension letter"
@@ -179,13 +202,13 @@ class LetterDialog(AppDialog):
                 _clear(it.layout())
         self.fields.clear()
         self.edited.clear()
-        ctx_keys = set(letters.PLACEHOLDERS) | {"addressed_to", "leave_type"}
+        known = set(letters.PLACEHOLDERS) | letters.SUGGESTED
         names = [n for n in names if n not in ("letter_no", "letter_date")]
-        groups = [("To fill in for this letter", [n for n in names if n not in ctx_keys or n in ("addressed_to",
-                                                                                              "leave_type")]),
-                  ("From the staff record and approvals", [n for n in names if n in ctx_keys and n not in HEAD_KEYS
-                                                           and n not in ("addressed_to", "leave_type")]),
-                  ("Letter head and signature", [n for n in names if n in HEAD_KEYS])]
+        typed = [n for n in names if n not in known or n in letters.SUGGESTED]
+        groups = [("To fill in for this letter", typed),
+                  ("From the staff record and approvals", [n for n in names if n not in typed
+                                                           and n not in letters.HEAD_KEYS]),
+                  ("Letter head and signature", [n for n in names if n in letters.HEAD_KEYS and n not in typed])]
         holder = QWidget()
         gl = FormGrid(2)
         for title, keys in groups:
@@ -193,27 +216,40 @@ class LetterDialog(AppDialog):
                 continue
             gl.section(title)
             for k in keys:
-                if k in MULTILINE:
+                tip = f"{{{{{k}}}}} in the Word format"
+                if k in letters.MULTILINE:
                     w = QPlainTextEdit()
-                    w.setFixedHeight(90 if k == "body" else 64)
-                    if k == "body":
-                        w.setFixedHeight(160)
-                    w.textChanged.connect(lambda k=k: self._mark(k))
-                    gl.add(letters.label(k), w, span=2, tip=f"{{{{{k}}}}} in the Word format")
+                    w.setFixedHeight(160 if k == "body" else 88 if k in ("address", "projects_served") else 64)
+                    w.textChanged.connect(lambda k=k: self._changed(k))
+                    gl.add(letters.label(k), w, span=2, tip=tip)
+                elif k in letters.CHOICES:
+                    w = QComboBox()
+                    w.setEditable(True)
+                    w.setInsertPolicy(QComboBox.NoInsert)
+                    w.addItems(letters.CHOICES[k])
+                    w.editTextChanged.connect(lambda _t, k=k: self._changed(k))
+                    gl.add(letters.label(k), w, span=2 if k.endswith("_si") else 1, tip=tip)
                 else:
                     w = QLineEdit()
-                    w.textEdited.connect(lambda _t, k=k: self._mark(k))
-                    if letters.is_date_field(k):
+                    w.textEdited.connect(lambda _t, k=k: self._changed(k))
+                    if k in letters.HINTS:
+                        w.setPlaceholderText(letters.HINTS[k])
+                    elif letters.is_date_field(k):
                         w.setPlaceholderText("e.g. 15 Jan 2027")
-                    gl.add(letters.label(k), w, span=2 if k in ("subject", "project", "purpose") else 1,
-                           tip=f"{{{{{k}}}}} in the Word format")
+                    wide = k in ("subject", "project", "purpose") or k.endswith("_si")     # Sinhala names are long
+                    gl.add(letters.label(k), w, span=2 if wide else 1, tip=tip)
                 self.fields[k] = w
         holder.setLayout(gl)
+        for lb in holder.findChildren(QLabel, "FilterLabel"):     # long labels wrap rather than squeeze the boxes
+            if lb.sizeHint().width() > 210:
+                lb.setWordWrap(True)
+                lb.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                lb.setFixedWidth(210)
         self.form_lay.addWidget(holder)
         self.form_lay.addStretch(1)
-        unknown = [n for n in self.names if n not in ctx_keys and n not in ("letter_no", "letter_date")
+        unknown = [n for n in self.names if n not in known and n not in ("letter_no", "letter_date")
                    and n not in letters.EXTRA_LABELS]
-        if self.f_tpl.currentData() == "builtin" and self.f_tpl.count() == 1:
+        if self.f_tpl.currentData() == "builtin" and self.f_tpl.count() == 1 and self.letter_type not in letters.OFFICIAL:
             self.banner.set_text(f"No NWSDB format has been uploaded for <b>{self.letter_type.lower()}s</b> yet, so the "
                                  "built-in default is used. Upload the approved format in <b>Letters → Letter formats</b>.")
             self.banner.show()
@@ -225,9 +261,36 @@ class LetterDialog(AppDialog):
             self.banner.hide()
         self._refill()
 
-    def _mark(self, k):
-        if not self._loading:
-            self.edited.add(k)
+    def _changed(self, k):
+        """The officer typed in field k: keep the value, and recalculate the fields worked out from it."""
+        if self._loading:
+            return
+        self.edited.add(k)
+        vals = None
+        for d, sources in letters.DERIVED_FROM.items():
+            if k in sources and d in self.fields and d not in self.edited:
+                vals = vals or self.values()
+                self._show(d, letters.derive(d, vals))
+
+    def _show(self, k, v):
+        w = self.fields[k]
+        self._loading = True
+        _set(w, v)
+        w.setStyleSheet("" if v else f"background: {theme.BANNER_WARN_BG};")
+        self._loading = False
+
+    def _remembered(self, eid) -> dict:
+        """Values typed in this staff member's earlier letters (newest first) for fields the records do not keep."""
+        mem = {}
+        for r in self.db.list_letters(eid):
+            try:
+                fields = json.loads(r.get("fields") or "{}")
+            except ValueError:
+                continue
+            for k, v in (fields or {}).items():
+                if k in letters.REMEMBER and k not in mem and v and v != letters.BLANK:
+                    mem[k] = v
+        return mem
 
     def _refill(self):
         eid = self.f_emp.value()
@@ -236,34 +299,28 @@ class LetterDialog(AppDialog):
         if emp:
             proj = self.db.get_project(emp.get("project_id"))
             self.ctx = letters.context(self.db, emp, proj, ext, self.main.user, self.letter_type)
+            for k, v in self._remembered(eid).items():
+                if not self.ctx.get(k):
+                    self.ctx[k] = v
         else:
             self.ctx = letters.context(self.db, {"name": ""}, None, None, self.main.user, self.letter_type)
             for k in list(self.ctx):
-                if k not in HEAD_KEYS and k not in ("today", "letter_date", "addressed_to", "leave_type"):
+                if k not in letters.HEAD_KEYS and k not in ("today", "letter_date") and k not in letters.SUGGESTED:
                     self.ctx[k] = ""
-        self._loading = True
-        for k, w in self.fields.items():
-            if k in self.edited:
-                continue
-            v = self.ctx.get(k, "")
-            if isinstance(w, QPlainTextEdit):
-                w.setPlainText(v)
-            else:
-                w.setText(v)
-                w.setCursorPosition(0)
-            w.setStyleSheet("" if v else f"background: {theme.BANNER_WARN_BG};")
-        self._loading = False
+        for k in self.fields:
+            if k not in self.edited:
+                self._show(k, self.ctx.get(k, ""))
 
     def values(self) -> dict:
         v = dict(self.ctx)
         for k, w in self.fields.items():
-            t = w.toPlainText() if isinstance(w, QPlainTextEdit) else w.text()
-            t = t.strip()
+            t = _get(w).strip()
             if t and letters.is_date_field(k) and logic.to_date(t) and not t[-4:].isalpha():
                 t = logic.fmt_date(t)
             v[k] = t
         v["letter_no"] = self.f_no.text().strip()
         v["letter_date"] = logic.fmt_date(self.f_date.value()) or logic.fmt_date(date.today())
+        v[letters.DAY_BLANK] = "1" if self.f_day_blank.isChecked() else ""
         return v
 
     # ------------------------------------------------------------------ actions
@@ -271,6 +328,7 @@ class LetterDialog(AppDialog):
         open_file(self, self.tpl_path)
 
     def _render(self, folder) -> str:
+        QSettings(*SETTINGS).setValue(DAY_BLANK_KEY, self.f_day_blank.isChecked())
         v = self.values()
         emp_name = (self.db.get_employee(self.f_emp.value()) or {}).get("name") or "staff"
         name = letters.safe_filename(f"{v['letter_no'].replace('/', '-')} {self.letter_type} - {emp_name}") + ".docx"
@@ -302,8 +360,7 @@ class LetterDialog(AppDialog):
             if not ask(self, "Letter number used", f"Letter No. <b>{no}</b> is already in the register. Issue another "
                        "letter with the same number?", yes="Use it anyway"):
                 return
-        empty = [letters.label(k) for k, w in self.fields.items()
-                 if not (w.toPlainText() if isinstance(w, QPlainTextEdit) else w.text()).strip()]
+        empty = [letters.label(k) for k, w in self.fields.items() if not _get(w).strip()]
         if empty and not ask(self, "Some fields are empty", "These fields are empty and will print as "
                              "“……………………”:<br><b>" + "<br>".join(empty[:12]) + ("<br>…" if len(empty) > 12 else "")
                              + "</b><br><br>Issue the letter anyway?", yes="Issue anyway"):

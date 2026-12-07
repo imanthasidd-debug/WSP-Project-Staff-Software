@@ -50,8 +50,12 @@ should read `RESULT: PASSED`.
    user can be limited to some projects.
 4. Go to **Data & Settings → Rules** and check the age limit, the warning periods and the default extension
    length.
-5. Go to **Data & Settings → Letters** and enter the letter head, the signing officer and the letter number
-   prefix.
+5. Go to **Data & Settings → Letters** and check the letter head, the signing officer (in English and Sinhala),
+   the General Manager (Sinhala) and the letter number prefix.
+6. For the Sinhala letters, enter each project's **Sinhala name** and **Sinhala short name** (Projects → edit), and
+   each staff member's **Name in Sinhala** and **Designation in Sinhala** (Staff → edit). A Sinhala designation
+   entered for one staff member is suggested for others with the same designation. Values typed into a letter are
+   also remembered for that staff member's next letter.
 
 `samples/Sample staff list.xlsx` is a made-up list with the same columns as the real one. You can use it to try
 the program.
@@ -140,17 +144,40 @@ Click **Staff → New appointment** and enter the details.
 ## 7. Letters and letter formats
 
 **Letters → New letter.** Choose the type:
-- Appointment
-- Contract extension
-- Service letter
-- Foreign travel approval
-- Other
+
+| Type | Format | Language |
+|---|---|---|
+| Contract extension letter | Office format (O&M staff), built in | Sinhala |
+| Service certificate ("To whom it may concern – certificate of service") | Office format, on the letter head, built in | English |
+| End of service letter (ව්‍යාපෘති කොන්ත්‍රාත් සේවය අවසන් කිරීම) | Office format, on the letter head, built in | Sinhala |
+| Release letter (sent after the end of service letter) | Office format, on the letter head, built in | Sinhala |
+| Appointment letter | Simple built-in format until the office uploads its own | English |
+| Foreign travel approval | Simple built-in format until the office uploads its own | English |
+| Other letter | Subject and text typed in | English |
 
 Then choose the staff member. The program fills in everything it knows. Anything it does not know becomes a box
 for you to fill in. Use **Preview in Word** to check the letter, then **Issue letter**. The program then:
 - gives the letter the next number, for example `WSP/HRO/EXT/2026/0001`
 - saves it in the staff member's documents
 - adds it to the **Letters register**
+
+The program works out:
+- **Extension letter:** the appointment letter's number and date (from the first contract record), the present
+  contract's end (the day before the new period starts), the new period and the salary.
+- **End of service and release letters:** the date the service ended (the staff member's status date) and the last
+  day of service (the working day before it). The release letter quotes the date of the end of service letter.
+- **Service certificate:** the period of service, the project with its dates (add any earlier projects in the box),
+  and the cause of leaving (from the staff member's status).
+
+The office's letters print the date with the day left blank (for example `2026.09.`) for the signing officer to
+write in. Untick **Leave the day of the date blank** to print the full date.
+
+The letters were made from the office's own formats. A few spelling mistakes in those formats were corrected:
+පරිගණක, යාවත්කාලීන, බාහිරාදිය, වාර්තාවක්, ඔක්තෝබර් and *Permanency*. A format uploaded for one of these types is used
+instead; the built-in one stays in the **Format** list.
+
+Databases made by an older version are brought up to date when the new version opens them: the new Sinhala
+fields are added, and letters issued as *Service letter* are listed as *Service certificate*.
 
 ### Using your own formats
 
@@ -161,6 +188,9 @@ Until you upload your own formats, the program uses simple built-in ones. To use
    `{{name}}` or `{{contract_end}}`. The field names are listed below. You can use the same field as many times
    as you need. Formatting is kept: if `{{name}}` is bold, the name prints bold.
    - Fields work in the body, in tables, and in headers and footers.
+   - A date field can be given a style after a colon: `{{to_date:ymd}}` prints 2027.03.31, `{{to_date:dmy}}`
+     31.03.2027, `{{to_date:long}}` 31 March 2027 and `{{to_date:month_si}}` 2027 මාර්තු. Without a style it
+     prints 31 Mar 2027.
 3. Save the letter as a Word document (**.docx**, not .doc).
 4. In the program go to **Letters → Letter formats → Upload format…**. Choose the letter type and the file. The
    program lists the fields it found. A field name it does not know becomes a box to fill in when the letter is
@@ -183,13 +213,21 @@ can use it as a starting point.
 | `{{office_name}}` `{{office_sub}}` `{{office_address}}` | Letter head (**Data & Settings → Letters**) |
 | `{{signatory_name}}` `{{signatory_designation}}` `{{signatory_for}}` | Signing officer |
 | `{{copies_to}}` `{{prepared_by}}` | Copies, signed-in user |
+| `{{name_si}}` `{{title_si}}` `{{designation_si}}` `{{address}}` | Name in Sinhala, මයා / මිය / මෙනවිය, designation in Sinhala, postal address |
+| `{{project_si}}` `{{project_short_si}}` | Project name and short name in Sinhala |
+| `{{signatory_name_si}}` `{{signatory_designation_si}}` `{{gm_name_si}}` `{{gm_designation_si}}` | Signing officer and General Manager in Sinhala |
+| `{{appointment_letter_no}}` `{{appointment_letter_date}}` `{{current_end}}` | Appointment letter, present contract end (before the extension) |
+| `{{service_from}}` `{{service_end}}` `{{last_day}}` `{{projects_served}}` `{{end_letter_date}}` | Period of service, last working day, projects served, date of the end of service letter |
 
 Fields used by particular letter types:
 
 | Letter type | Fields |
 |---|---|
 | Appointment | `{{report_by}}` |
-| Service letter | `{{addressed_to}}` `{{purpose}}` |
+| Contract extension | `{{region_si}}` (regional DGM) `{{office_si}}` (office attached to) |
+| Service certificate | `{{leaving_reason}}` |
+| End of service | `{{reason_si}}` `{{office_si}}` |
+| Release | `{{office_si}}` `{{finance_ref}}` `{{finance_date}}` (finance division's letter: no recoveries) |
 | Foreign travel | `{{request_date}}` `{{country}}` `{{purpose}}` `{{leave_from}}` `{{leave_to}}` `{{leave_days}}` `{{leave_type}}` `{{covering_officer}}` `{{report_back}}` |
 | Other | `{{subject}}` `{{body}}` |
 

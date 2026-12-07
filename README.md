@@ -10,8 +10,10 @@ the contract staff of water supply projects:
   the age limit, the project closing date, Cabinet decisions and the approved cadre.
 - **Cabinet decisions and MSD / DMS circulars.** Each is kept with its scanned document and the projects it applies
   to. The approved cadre is compared with the staff actually in post.
-- **Letters.** Appointment, extension, service, foreign travel and other letters, prepared from the office's own
-  Word formats. Letters are numbered and kept in a register.
+- **Letters.** The office's contract extension letter, certificate of service, end of service letter and
+  release letter are built in, in Sinhala or English as the office issues them, on the WSP / NWSDB letter head.
+  Appointment, foreign travel and other letters use formats the office uploads. Letters are numbered and kept in a
+  register.
 - **New appointments.** Entered with the first contract period, then the appointment letter.
 - **Notifications.** Requests waiting for you, contracts expiring, the age limit, projects closing, and new
   Cabinet decisions or circulars.

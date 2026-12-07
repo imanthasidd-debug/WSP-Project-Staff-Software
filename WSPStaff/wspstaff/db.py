@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 
 from . import logic
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DOC_DIR = "WSP Staff Documents"
 BAK_DIR = "WSP Staff Backups"
 BAK_PREFIX = "WSP Staff auto-backup "
@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS projects (
     id INTEGER PRIMARY KEY AUTOINCREMENT, cost_centre TEXT, name TEXT NOT NULL, short_name TEXT,
     category TEXT, funding TEXT, director TEXT, start_date TEXT, closing_date TEXT, closing_source TEXT,
-    status TEXT DEFAULT 'Ongoing', notes TEXT, created_at TEXT, updated_at TEXT, updated_by TEXT
+    status TEXT DEFAULT 'Ongoing', notes TEXT, created_at TEXT, updated_at TEXT, updated_by TEXT,
+    name_si TEXT, short_name_si TEXT
 );
 CREATE TABLE IF NOT EXISTS employees (
     id INTEGER PRIMARY KEY AUTOINCREMENT, emp_no TEXT, title TEXT, name TEXT NOT NULL, full_name TEXT,
@@ -42,7 +43,8 @@ CREATE TABLE IF NOT EXISTS employees (
     personal_file_no TEXT, appointment_basis TEXT, salary_scale TEXT, salary REAL, current_salary REAL,
     appointment_date TEXT, duty_report_date TEXT, contract_end TEXT, status TEXT DEFAULT 'Active',
     status_date TEXT, status_note TEXT, mobile TEXT, email TEXT, address TEXT, qualifications TEXT,
-    notes TEXT, created_at TEXT, updated_at TEXT, updated_by TEXT, deleted INTEGER DEFAULT 0
+    notes TEXT, created_at TEXT, updated_at TEXT, updated_by TEXT, deleted INTEGER DEFAULT 0,
+    name_si TEXT, designation_si TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_emp_project ON employees(project_id);
 CREATE INDEX IF NOT EXISTS ix_emp_no ON employees(emp_no);
@@ -115,7 +117,8 @@ CREATE INDEX IF NOT EXISTS ix_letters_emp ON letters(employee_id);
 EMP_FIELDS = ["emp_no", "title", "name", "full_name", "designation", "nic", "dob", "gender", "project_id",
               "work_place", "pmu_om", "personal_file_no", "appointment_basis", "salary_scale", "salary",
               "current_salary", "appointment_date", "duty_report_date", "contract_end", "status",
-              "status_date", "status_note", "mobile", "email", "address", "qualifications", "notes"]
+              "status_date", "status_note", "mobile", "email", "address", "qualifications", "notes",
+              "name_si", "designation_si"]
 EMP_LABELS = {
     "emp_no": "Employee No.", "title": "Title", "name": "Name with initials", "full_name": "Full name",
     "designation": "Designation", "nic": "NIC", "dob": "Date of birth", "gender": "Gender",
@@ -126,13 +129,18 @@ EMP_LABELS = {
     "contract_end": "Contract valid until", "status": "Status", "status_date": "Status date",
     "status_note": "Status note", "mobile": "Mobile", "email": "E-mail", "address": "Address",
     "qualifications": "Qualifications", "notes": "Notes",
+    "name_si": "Name in Sinhala", "designation_si": "Designation in Sinhala",
+    "short_name_si": "Short name in Sinhala",
 }
 DATE_FIELDS = {"dob", "appointment_date", "duty_report_date", "contract_end", "status_date", "start_date",
                "closing_date", "decision_date", "approved_until", "approval_date", "valid_until", "issue_date",
                "end_date", "letter_date", "current_end", "approved_end"}
 MONEY_FIELDS = {"salary", "current_salary"}
 PROJECT_FIELDS = ["cost_centre", "name", "short_name", "category", "funding", "director", "start_date",
-                  "closing_date", "closing_source", "status", "notes"]
+                  "closing_date", "closing_source", "status", "notes", "name_si", "short_name_si"]
+# columns added after the first release: (table, column) – added to older databases when they are opened
+ADDED_COLUMNS = [("employees", "name_si"), ("employees", "designation_si"), ("projects", "name_si"),
+                 ("projects", "short_name_si")]
 CABINET_FIELDS = ["project_id", "ref_no", "decision_date", "subject", "approved_until", "approved_cost", "notes"]
 CADRE_FIELDS = ["project_id", "designation", "approved", "approval_ref", "approval_date", "valid_until", "notes"]
 CIRCULAR_FIELDS = ["number", "issued_by", "issue_date", "subject", "category", "status", "superseded_by",
@@ -180,9 +188,28 @@ class Database:
         if not self.get_meta("schema_version"):
             self.set_meta("schema_version", SCHEMA_VERSION)
             self.set_meta("created_at", _now())
+        else:
+            self._migrate()
         self.conn.commit()
         self.user = "system"          # set after sign-in
         self.level = 5
+
+    def _migrate(self):
+        """Bring a database made by an older version up to date (other PCs may still run the older version)."""
+        for table, col in ADDED_COLUMNS:
+            have = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+            if col not in have:
+                try:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+                except sqlite3.OperationalError as e:      # another PC added it at the same moment
+                    if "duplicate column" not in str(e).lower():
+                        raise
+        if int(self.get_meta("schema_version") or 1) < 2:
+            from .letters import RENAMED_TYPES
+            for old, new in RENAMED_TYPES.items():
+                for table, col in (("letters", "letter_type"), ("templates", "letter_type"), ("documents", "doc_type")):
+                    self.conn.execute(f"UPDATE {table} SET {col}=? WHERE {col}=?", (new, old))
+            self.set_meta("schema_version", SCHEMA_VERSION, commit=False)
 
     # ------------------------------------------------------------------ connection
     def close(self):
@@ -666,6 +693,15 @@ class Database:
         with self.conn:
             self.conn.execute("UPDATE employees SET deleted=1, updated_at=?, updated_by=? WHERE id=?", (_now(), self.user, eid))
             self.audit("Employee deleted", "employee", eid, f"{e.get('emp_no') or ''} {e.get('name') or ''}", commit=False)
+
+    def sinhala_designation(self, designation) -> str | None:
+        """The Sinhala designation most often entered for staff with this (English) designation."""
+        if not designation:
+            return None
+        r = self.conn.execute("SELECT designation_si FROM employees WHERE designation=? COLLATE NOCASE AND "
+                              "designation_si IS NOT NULL AND designation_si<>'' AND deleted=0 GROUP BY designation_si "
+                              "ORDER BY COUNT(*) DESC LIMIT 1", (designation,)).fetchone()
+        return r[0] if r else None
 
     def distinct(self, col: str, table="employees") -> list[str]:
         assert col.isidentifier() and table in ("employees", "projects", "cadre", "circulars")

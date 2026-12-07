@@ -105,7 +105,10 @@ class LettersPage(Page):
         rr.setContentsMargins(12, 0, 0, 0)
         rr.addWidget(label("<b>Fields you can type in a Word format</b><br>Write them with double braces, e.g. "
                            "<code>{{name}}</code>. Double-click a row to copy it. Any other name you invent, such as "
-                           "<code>{{flight_no}}</code>, becomes a box to fill in when the letter is issued.", "Muted"))
+                           "<code>{{flight_no}}</code>, becomes a box to fill in when the letter is issued.<br>"
+                           "Dates can be given a style: <code>{{to_date:ymd}}</code> → 2027.03.31, "
+                           "<code>{{to_date:dmy}}</code> → 31.03.2027, <code>{{to_date:month_si}}</code> → 2027 මාර්තු.",
+                           "Muted"))
         self.ph_table = DataTable([("ph", "Field", "text"), ("meaning", "Filled with", "text")], table_id=None,
                                   widths={"ph": 190}, multi=False)
         rows = [{"ph": f"{{{{{k}}}}}", "meaning": v} for k, v in letters.PLACEHOLDERS.items()]
@@ -142,10 +145,11 @@ class LettersPage(Page):
                 f["_fields"] = None
         self.fmt_table.set_rows(fmts)
         have = {f["letter_type"] for f in fmts if f["active"]}
-        missing = [t for t in letters.LETTER_TYPES if t not in have]
+        missing = [t for t in letters.LETTER_TYPES if t not in have and t not in letters.OFFICIAL]
         if missing:
-            self.fmt_banner.set_text("Built-in default formats are used for: <b>" + ", ".join(missing) +
-                                     "</b>. Upload NWSDB's approved formats to replace them.")
+            self.fmt_banner.set_text("The " + ", ".join(sorted(letters.OFFICIAL, key=list(letters.LETTER_TYPES).index))
+                                     + " formats are built in. Simple built-in formats are used for: <b>"
+                                     + ", ".join(missing) + "</b>. Upload NWSDB's approved formats to replace them.")
             self.fmt_banner.show()
         else:
             self.fmt_banner.hide()

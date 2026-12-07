@@ -37,6 +37,11 @@ class ProjectDialog(AppDialog):
         f["cost_centre"] = g.add("Cost centre", QLineEdit())
         f["short_name"] = g.add("Short name", QLineEdit())
         f["name"] = g.add("Project / cost centre name *", QLineEdit(), span=2)
+        f["name_si"] = g.add("Name in Sinhala", QLineEdit(), span=2,
+                             tip="Used in the Sinhala letters, e.g. අම්පාර දිස්ත්‍රික්කයේ ආවරණය නොවූ ප්‍රදේශ සඳහා වන "
+                                 "ඒකාබද්ධ ජල සම්පාදන ව්‍යාපෘතිය - අදියර III")
+        f["short_name_si"] = g.add("Short name in Sinhala", QLineEdit(), span=2,
+                                   tip="Used where the letters name the Project Director, e.g. අම්පාර අදියර III ව්‍යාපෘතිය")
         f["category"] = g.add("PMU / O&M", combo(CATEGORIES, editable=True))
         f["funding"] = g.add("Funding", combo(logic.FUNDING, editable=True))
         f["director"] = g.add("Project Director / head", QLineEdit(), span=2)
