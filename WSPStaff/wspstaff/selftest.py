@@ -91,8 +91,14 @@ def run_selftest(report: str | None = None) -> int:
                    "2024-01-01", "2026-12-31"])
         ws.append([9900002, "B TEST", "Clerk/Typist", "855012345V", None, 9001, "Test WSP", "PMU",
                    "2023-03-01", "2026-12-31"])
+        ws.append([9900002, "Mr. B.TEST", "Clerk / Typist", 855012345.0, None, 9001, "Test WSP", "pmu",
+                   "N/A", None])                                  # typed twice, with typical mistakes
         wb.save(p)
-        res = importer.apply(state["db"], importer.analyse(state["db"], importer.read_workbook(p)))
+        plan = importer.analyse(state["db"], importer.read_workbook(p))
+        assert plan["duplicates"] == 1 and plan["fixes"] >= 3, plan["counts"]
+        fixed = importer.save_corrected(plan, os.path.join(tmp, "list - corrected.xlsx"))
+        assert openpyxl.load_workbook(fixed).worksheets[0].max_row == 3
+        res = importer.apply(state["db"], plan)
         assert res["new"] == 2, res
 
     def workflow():
@@ -176,8 +182,12 @@ def run_selftest(report: str | None = None) -> int:
         from .extension_dialog import ExtensionDialog
         from .letter_dialog import LetterDialog
         eid = db.find_employee(emp_no="9900002")["id"]
+        from .import_dialog import ImportDialog
+        from .sinhala_dialog import SinhalaFillDialog
         for d in (EmployeeDialog(w, eid), EmployeeDialog(w, None), ExtensionDialog(w, None, eid),
-                  LetterDialog(w, eid, "Service certificate"), LetterDialog(w, eid, "End of service letter")):
+                  LetterDialog(w, eid, "Service certificate"), LetterDialog(w, eid, "End of service letter"),
+                  LetterDialog(w, eid, "Foreign travel approval"), SinhalaFillDialog(w),
+                  ImportDialog(w, os.path.join(tmp, "list.xlsx"))):
             d.show()
             app.processEvents()
             d.done(0)

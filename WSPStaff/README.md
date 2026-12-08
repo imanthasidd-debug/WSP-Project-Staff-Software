@@ -11,6 +11,15 @@ project staff member and handles their contracts. It covers:
 
 Each user signs in with their own name and password. What they can do depends on their **authority level**.
 
+The program opens on **My work**: the requests waiting for you, the letters to issue, the contracts ending with no
+extension started, the records to complete and what is coming up, each with the buttons to finish it. Most boxes
+are drop-down lists or are filled in by the program, so little has to be typed. Sinhala text for the letters is
+written by the program from the English record.
+
+Every window fits the screen, also on a small laptop: a window taller than the screen scrolls, and its buttons
+stay in view. The program has a "liquid glass" look – frosted panels over a soft coloured background – in light
+and dark mode.
+
 ---
 
 ## 1. Installing
@@ -44,7 +53,23 @@ should read `RESULT: PASSED`.
 2. Go to **Data & Settings → Data & backups → Import Excel staff list…** and choose the staff list, for example
    the `EmployeeDetails.xlsx` export.
    - The program shows what it will do before it changes anything: new staff, changed staff, new projects
-     (cost centres), and the rows that need checking.
+     (cost centres), the corrections it made and the rows that still need checking.
+   - Mistakes in the sheet are corrected as it is read (see *Corrections made* in the list), for example:
+     - a title typed in the name (`Mr. H.M.K.Perera` → `H.M.K. Perera`, title Mr.)
+     - NIC numbers that Excel turned into numbers or that lost their V, and the NIC and date of birth typed in each
+       other's columns
+     - a date of birth that does not match the NIC (day and month swapped, or another date: the NIC's is used)
+     - dates typed as text (`05/01/23`, `5th Jan 2023`), Excel day numbers, and `N/A`, `-`, `nil` in empty cells
+     - salaries typed as `Rs. 52,000/=`, mobile numbers that lost their 0, capital letters in e-mail addresses
+     - short forms and different spellings of the same designation, work place or cost centre
+       (`Engineering Asst. (Civil)`, `ENGINEERING ASSISTANT (CIVIL)` → `Engineering Assistant (Civil)`)
+     - a missing appointment or duty report date (the other is used), and a missing PMU / O&M or contract end date
+       (taken from the other staff of the same cost centre when nearly all of them have the same)
+     - the same staff member typed twice (the rows are merged); an Employee No. given to two different people
+       is left empty for the second one, so both can be imported, and shown under *To check*
+   - **Save corrected copy…** writes a corrected Excel file next to the original: each changed cell is yellow and
+     its note shows what it held before; two new columns list the corrections and what still needs checking; rows
+     typed twice are moved to a sheet of their own. The original file is not changed.
    - Apply the import. It can be run again later with a newer list. The program matches staff by Employee No.,
      then by NIC, then by name and designation, and updates only what changed.
 3. Go to **Data & Settings → Users & access** and create an account for each officer, with the right level. A
@@ -53,14 +78,28 @@ should read `RESULT: PASSED`.
    length.
 5. Go to **Data & Settings → Letters** and check the letter head, the signing officer (in English and Sinhala),
    the General Manager (Sinhala) and the letter number prefix.
-6. For the Sinhala letters, enter each project's **Sinhala name** and **Sinhala short name** (Projects → edit), and
-   each staff member's **Name in Sinhala** and **Designation in Sinhala** (Staff → edit). A Sinhala designation
-   entered for one staff member is suggested for others with the same designation. Values typed into a letter are
-   also remembered for that staff member's next letter. The regional office and the office attached to are also
-   suggested for other staff of the same project and work place.
+6. Sinhala text for the letters is written by the program from the English record: names with initials (in the
+   office's spelling, e.g. `W.V.L. Fernando` → `ඩබ්.වී.එල්. ප්‍රනාන්දු`), designations, the regional Deputy General
+   Manager and the office attached to (from the work place), and the project names. These boxes are **light
+   blue**: check the spelling, correct it if needed, and save. A Sinhala value saved or typed once is used from
+   then on instead of the program's. To check them all at once, click **Fill Sinhala details** in **My work →
+   Records to complete**: one list for the designations and one for the names.
 
 `samples/Sample staff list.xlsx` is a made-up list with the same columns as the real one. You can use it to try
 the program.
+
+### My work
+
+The start page lists what needs doing now, with the buttons to do it:
+- **Waiting for your action** – extension requests at your step, and your drafts and returned requests.
+- **Letters to issue** – approved extensions, staff who have left (end of service letter, then release letter) and
+  new appointments without an appointment letter. **Not needed** removes a line that does not apply.
+- **Contracts ending – extension not started** – select one or several and click **Prepare extension**.
+  **Not extending** removes staff who are leaving.
+- **Records to complete** – missing NIC, dates, Sinhala text and the like.
+- **Coming up** – staff near the age limit and projects near their closing date.
+
+Type a name, Employee No. or NIC in the box at the top to open a staff member's record.
 
 ### Points to check after importing the real list
 
@@ -132,6 +171,9 @@ views a personal record.
 5. Prepare the **extension letter** from the request. The program numbers it, saves a copy in the staff member's
    documents and marks the request *Letter issued*.
 
+The justification need not be typed: **Usual reasons** adds the common reasons (work in progress, supervision of
+contracts, no replacement, and so on), and the reasons written for earlier requests are in the list too.
+
 **Reports → Extension schedule** produces the schedule for a batch, with signature blocks, as an Excel file to
 put up for approval.
 
@@ -139,6 +181,8 @@ put up for approval.
 
 Click **Staff → New appointment** and enter the details.
 - The NIC fills in the date of birth and gender.
+- Choosing the designation fills in the salary scale and salary used for others with that designation, and the
+  project fills in its usual work place. The salary scale list also has the PA circular 10/2025 codes.
 - Enter the first contract period. The program suggests an end date within the project closing date and the age
   limit.
 - Tick **Prepare the appointment letter after saving** to go straight to the letter.
@@ -182,6 +226,12 @@ member's **Letters** tab) and click **View PDF** or **Save as PDF…**.
 
 The PDF is made by **Microsoft Word** on the PC, so it looks the same as the letter printed from Word. Where Word is
 not installed, LibreOffice is used if it is. With neither, use **Open in Word** and save the PDF from Word.
+
+Typing is kept to a minimum in the letter window:
+- dates have a **calendar button** at the right of the box;
+- answers typed in earlier letters (purpose, country, and the like) are in each box's drop-down list, most used
+  first; the officer covering the duties is chosen from the staff of the same project;
+- the number of days of leave and the date to report back are worked out from the leave dates.
 
 The office's letters print the date with the day left blank (for example `2026.09.`) for the signing officer to
 write in. Untick **Leave the day of the date blank** to print the full date.
