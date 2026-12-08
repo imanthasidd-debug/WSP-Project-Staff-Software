@@ -5,13 +5,13 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QSettings, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QPainter
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import logic, theme
-from .widgets import SETTINGS, Banner, DataTable, app_logo_pixmap, glyph_icon, icon_button
+from .widgets import SETTINGS, Banner, DataTable, app_logo_pixmap, glyph_icon, icon_button, paint_backdrop
 
 
 # ---------------------------------------------------------------------------
@@ -119,6 +119,11 @@ class AppDialog(QDialog):
         return b
 
     # geometry: remembered per dialog, clamped to the screen, centred on the parent
+    def paintEvent(self, e):
+        p = QPainter(self)
+        paint_backdrop(p, self.rect())           # the glass panels of the window sit on this
+        p.end()
+
     def _screen_rect(self):
         par = self.parentWidget()
         scr = (par.window().screen() if par is not None else None) or self.screen() or QGuiApplication.primaryScreen()
@@ -126,6 +131,8 @@ class AppDialog(QDialog):
 
     def showEvent(self, e):
         super().showEvent(e)
+        from .runtime import style_window_frame
+        style_window_frame(self, theme.MODE == "dark", theme.SIDEBAR)    # title bar joins the navy header
         self.fit_to_screen()
         # the title bar's height is only known once Windows has drawn the frame: check again straight after
         from PySide6.QtCore import QTimer

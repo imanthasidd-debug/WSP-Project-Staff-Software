@@ -17,7 +17,7 @@ from . import logic, runtime, theme, updater
 from .db import Database
 from .dialogs import ChangePasswordDialog, FirstAdminDialog, LoginDialog, ask, choice, info
 from .runtime import LOG
-from .widgets import SETTINGS, Toast, app_logo_pixmap, glyph_icon, icon_button, splash_pixmap
+from .widgets import SETTINGS, Backdrop, Toast, app_logo_pixmap, glyph_icon, icon_button, splash_pixmap
 
 PAGES = [  # key, label, icon, subtitle, section
     ("dashboard", "My work", "check", "What needs doing now – open it and finish it", "WORK"),
@@ -55,7 +55,7 @@ class MainWindow(QMainWindow):
         self.rules = dict(logic.DEFAULT_RULES)
         self.dirty = set()
 
-        central = QWidget()
+        central = Backdrop()                    # soft coloured background under the glass panels
         self.setCentralWidget(central)
         h = QHBoxLayout(central)
         h.setContentsMargins(0, 0, 0, 0)
@@ -674,6 +674,10 @@ class MainWindow(QMainWindow):
         super().resizeEvent(e)
         if self.toast_w.isVisible():
             self.toast_w.reposition()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        runtime.style_window_frame(self, theme.MODE == "dark", theme.SIDEBAR)
 
     def closeEvent(self, e):
         final = not self.rebuilding

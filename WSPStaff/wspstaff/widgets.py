@@ -7,7 +7,7 @@ from datetime import date
 from PySide6.QtCore import (QAbstractTableModel, QDate, QEvent, QModelIndex, QPointF, QPropertyAnimation,
                             QRectF, QSettings, QSize, QSortFilterProxyModel, Qt, QTimer, Signal)
 from PySide6.QtGui import (QColor, QFont, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QPixmap, QShortcut)
+                           QPixmap, QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCalendarWidget, QCheckBox, QDateEdit, QFrame,
                                QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMenu, QPushButton, QStyle, QStyledItemDelegate,
@@ -149,6 +149,40 @@ def splash_pixmap(w=560, h=320) -> QPixmap:
     p.drawText(QRectF(24, h - 34, w - 48, 20), Qt.AlignRight, f"Version {theme.VERSION}")
     p.end()
     return pm
+
+
+def paint_backdrop(p: QPainter, rect):
+    """The soft coloured background the glass panels sit on: a gentle gradient with large, blurred pools of
+    colour (no images, so it costs nothing to draw and scales to any window)."""
+    w, h = max(rect.width(), 1), max(rect.height(), 1)
+    base = QLinearGradient(rect.topLeft(), rect.bottomRight())
+    stops = theme.BACKDROP
+    for i, c in enumerate(stops):
+        base.setColorAt(i / max(len(stops) - 1, 1), QColor(c))
+    p.fillRect(rect, base)
+    p.setPen(Qt.NoPen)
+    for col, fx, fy, fr, alpha in theme.BLOBS:
+        c = QColor(col)
+        r = fr * max(w, h)
+        g = QRadialGradient(QPointF(rect.x() + fx * w, rect.y() + fy * h), r)
+        c.setAlphaF(alpha)
+        g.setColorAt(0, c)
+        c2 = QColor(c)
+        c2.setAlphaF(alpha * 0.45)
+        g.setColorAt(0.45, c2)
+        c2.setAlphaF(0)
+        g.setColorAt(1, c2)
+        p.setBrush(g)
+        p.drawRect(rect)
+
+
+class Backdrop(QWidget):
+    """Window background for the glass look."""
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        paint_backdrop(p, self.rect())
+        p.end()
 
 
 def shadow(w: QWidget, blur=18, dy=3):

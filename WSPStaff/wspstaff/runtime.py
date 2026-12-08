@@ -145,3 +145,27 @@ class HangWatch:
                         _stream.flush()
                 except Exception:
                     pass
+
+
+def style_window_frame(widget, dark: bool, caption: str | None = None):
+    """Windows 11: rounded corners and a title bar that matches the theme (dark title bar in dark mode, the
+    app's navy otherwise). Earlier Windows versions ignore the request; other systems are left alone."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        hwnd = wintypes.HWND(int(widget.winId()))
+        dwm = ctypes.windll.dwmapi
+
+        def put(attr, value):
+            v = ctypes.c_int(value)
+            dwm.DwmSetWindowAttribute(hwnd, wintypes.DWORD(attr), ctypes.byref(v), ctypes.sizeof(v))
+        put(20, 1 if dark else 0)              # DWMWA_USE_IMMERSIVE_DARK_MODE
+        put(33, 2)                             # DWMWA_WINDOW_CORNER_PREFERENCE = round
+        if caption:                            # DWMWA_CAPTION_COLOR / DWMWA_TEXT_COLOR, as 0x00BBGGRR
+            r, g, b = int(caption[1:3], 16), int(caption[3:5], 16), int(caption[5:7], 16)
+            put(35, (b << 16) | (g << 8) | r)
+            put(36, 0x00FFFFFF)
+    except Exception:  # noqa: BLE001 – the look is optional
+        pass

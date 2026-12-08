@@ -10,6 +10,7 @@ from collections import defaultdict
 from datetime import date
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QCompleter, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from .. import logic, theme
@@ -18,6 +19,18 @@ from ..widgets import Card, DataTable, icon_button, scroll_page
 DISMISS_KEY = "work_not_needed"
 END_LETTER_STATUSES = ("Resigned", "Contract ended", "Vacated post", "Terminated", "Retired")
 MAX_ROWS = 7
+
+
+def _dot(color: str) -> QIcon:
+    pm = QPixmap(24, 24)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(color))
+    p.drawEllipse(4, 4, 16, 16)
+    p.end()
+    return QIcon(pm)
 
 
 class Section(Card):
@@ -35,6 +48,7 @@ class Section(Card):
         self.bar.addStretch(1)
         self.lay.addLayout(self.bar)
         self.table = DataTable(columns, table_id=None, multi=multi, widths=widths or {})
+        self.table.count_lbl.hide()            # the count is shown next to the title
         self.table.selection_changed.connect(self._buttons)
         self.lay.addWidget(self.table)
         self.buttons = []                  # (button, needs: "one" | "some" | "none")
@@ -54,7 +68,7 @@ class Section(Card):
         n = len(rows)
         self.count.setText(str(n))
         shown = min(max(n, 1), MAX_ROWS)
-        self.table.setFixedHeight(36 + shown * 34 + 26)
+        self.table.setFixedHeight(38 + shown * 34 + 4)
         self.setVisible(bool(rows))
         if rows:
             self.table.table.selectRow(0)
@@ -328,7 +342,7 @@ class WorkPage(QWidget):
             b = QPushButton(f"{n}  {label}")
             b.setObjectName("JumpChip")
             b.setCursor(Qt.PointingHandCursor)
-            b.setStyleSheet(f"QPushButton#JumpChip {{ border-left: 4px solid {col}; }}")
+            b.setIcon(_dot(col))
             b.clicked.connect(lambda _=False, s=s: self.sa.ensureWidgetVisible(s, 0, 0))
             self.chips_row.addWidget(b)
         self.chips_row.addStretch(1)
