@@ -110,8 +110,9 @@ def clean_row(raw: dict, today: date) -> tuple[dict, list[str]]:
     if title:
         rec["title"] = title
         fixes.append(f"title {title} moved out of the name")
-    if nm and logic.clean_name(raw.get("name")) not in (nm, None) and not title:
-        fixes.append(f"name tidied ({logic.clean_text(raw.get('name'))} → {nm})")
+    if nm:                                         # compared with the final name in sheetfix.tidy_names
+        was = logic.clean_text(raw.get("name"))
+        rec["_name_in"] = sheetfix._TITLE_RX.sub("", was, count=1) if title else was
     t = logic.clean_text(raw.get("title"))
     if t and not title:
         rec["title"] = sheetfix.TITLES.get(t.lower().rstrip("."), t)
@@ -127,9 +128,6 @@ def clean_row(raw: dict, today: date) -> tuple[dict, list[str]]:
             and logic.nic_info(nic_raw)["error"] and logic.to_date(nic_raw):
         nic_raw, dob_raw = dob_raw, nic_raw
         fixes.append("the NIC and the date of birth were in each other's columns – swapped")
-    nic, note = sheetfix.nic(nic_raw)
-    if note:
-        fixes.append(note)
     dob, note = sheetfix.a_date(dob_raw, "Date of birth")
     if note:
         fixes.append(note)
@@ -137,6 +135,12 @@ def clean_row(raw: dict, today: date) -> tuple[dict, list[str]]:
     if dob and dob > today and dob.year - 100 >= 1930:
         dob = dob.replace(year=dob.year - 100)
         fixes.append(f"date of birth was in the future – read as {logic.fmt_date(dob)}")
+    if dob and dob > logic.add_months(today, -16 * 12):
+        fixes.append(f"date of birth {logic.fmt_date(dob)} is not possible (under 16 years old) – left empty")
+        dob = None
+    nic, note = sheetfix.nic(nic_raw, dob)
+    if note:
+        fixes.append(note)
     if nic:
         ni = logic.nic_info(nic)
         if ni["error"] and "date" in ni["error"]:
@@ -174,7 +178,10 @@ def clean_row(raw: dict, today: date) -> tuple[dict, list[str]]:
     rec["email"] = sheetfix.email(raw.get("email"))
     cc = raw.get("cost_centre")
     rec["_cc"] = logic.clean_emp_no(cc)
-    rec["_cc_name"] = logic.clean_text(raw.get("cost_centre_name"))
+    rec["_cc_name"] = sheetfix.tidy_place(raw.get("cost_centre_name"))
+    was = logic.clean_text(raw.get("cost_centre_name"))
+    if rec["_cc_name"] and was and rec["_cc_name"] != was:
+        fixes.append(f"cost centre name spelling corrected ({was} → {rec['_cc_name']})")
     rec["_row"] = raw.get("_row")
     return {k: v for k, v in rec.items() if v not in (None, "") or k.startswith("_")}, fixes
 
@@ -183,16 +190,21 @@ def fix_sheet(cleaned: list) -> list:
     """Corrections that need the whole sheet: the same staff member typed twice, one spelling for each
     designation / work place / cost centre, and values missing in a row that the other rows of the same cost
     centre give. Returns the duplicate rows (merged into the first)."""
-    sheetfix.fill_cost_centre(cleaned)
-    for field, label in (("designation", "designation"), ("work_place", "work place"), ("_cc_name", "cost centre name"),
+    sheetfix.tidy_names(cleaned)
+    sheetfix.fill_dates(cleaned)
+    for field, label in (("designation", "designation"), ("_cc_name", "cost centre name"),
                          ("appointment_basis", "appointment basis")):
         sheetfix.same_spelling(cleaned, field, label)
+    sheetfix.fill_cost_centre(cleaned)
+    sheetfix.tidy_work_places(cleaned)
+    sheetfix.same_spelling(cleaned, "work_place", "work place")
     dups = sheetfix.merge_duplicates(cleaned)
     live = [(r, f) for r, f in cleaned if not r.get("_dup_of")]
     sheetfix.fill_from_group(live, "pmu_om", "PMU / O&M", "most of them are the same")
     sheetfix.fill_from_group(live, "contract_end", "contract end", "the project closing date",
                              only=lambda r: (r.get("pmu_om") or "PMU") == "PMU")
     sheetfix.fill_from_group(live, "appointment_basis", "appointment basis", "most of them are the same")
+    sheetfix.fill_from_sheet(live, "appointment_basis", "appointment basis")
     sheetfix.fill_from_group(live, "work_place", "work place", "most of them are the same", share=0.6)
     return dups
 

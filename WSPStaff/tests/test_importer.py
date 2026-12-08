@@ -85,3 +85,90 @@ def test_corrected_copy(db, tmp_path):
     again = importer.analyse(db, importer.read_workbook(out))
     assert again["counts"]["new"] == 4 and not again["duplicates"]
     assert not any("swapped" in f or "missing" in f for it in again["items"] for f in it["fixes"])
+
+
+# --- corrections seen in real staff lists (all names and numbers below are made up) ---------------------------
+def _rows(*recs):
+    return [(dict(r), []) for r in recs]
+
+
+def test_nic_with_an_extra_digit_is_put_right_from_the_date_of_birth():
+    from datetime import date
+    from wspstaff import sheetfix
+    nic, note = sheetfix.nic("1851234567V", date(1985, 5, 2))
+    assert nic == "851234567V" and "date of birth" in note
+    nic, note = sheetfix.nic("1851234567V")                    # no date of birth: not guessed
+    assert nic == "1851234567V"
+    nic, _n = sheetfix.nic("1851234567V", date(1985, 5, 3))     # no reading fits the date: left
+    assert nic == "1851234567V"
+
+
+def test_reversed_year_and_impossible_birth_date():
+    from datetime import date
+    from wspstaff import sheetfix
+    rec, fixes = {"nic": "851234567V", "dob": "1958-05-02"}, []
+    sheetfix.check_dob(rec, fixes)
+    assert rec["dob"] == "1985-05-02" and "typed as 1958 instead of 1985" in fixes[0]
+    rec, fixes = importer.clean_row({"name": "AB SILVA", "dob": date(2026, 10, 1)}, date(2026, 12, 8))
+    assert "dob" not in rec and any("not possible" in f for f in fixes)
+
+
+def test_initials_get_dots_and_capitals_when_the_sheet_uses_them():
+    from wspstaff import sheetfix
+    names = ["ABC PERERA", "KM SILVA", "HMRKGCP BANDARA", "Wm Fernando", "EA Kumari", "N RAJAN", "SAMAN KUMARASINGHE",
+             "RP DIAS", "HMS GAMAGE", "T NADARAJAH"]
+    cleaned = _rows(*({"name": n, "_name_in": n} for n in names))
+    sheetfix.tidy_names(cleaned)
+    got = [r["name"] for r, _f in cleaned]
+    assert got[:3] == ["A.B.C. PERERA", "K.M. SILVA", "H.M.R.K.G.C.P. BANDARA"]
+    assert got[4] == "E.A. KUMARI" and got[5] == "N RAJAN"       # one initial: left for sheetfix.name
+    assert got[6] == "SAMAN KUMARASINGHE"                         # a given name is not split into initials
+    assert cleaned[0][1] and not cleaned[6][1]
+    few = _rows({"name": "ab perera", "_name_in": "ab perera"})
+    sheetfix.tidy_names(few)                                     # too few rows to know the sheet's style
+    assert few[0][0]["name"] == "ab perera"
+
+
+def test_project_and_work_place_spellings():
+    from wspstaff import sheetfix
+    assert sheetfix.tidy_place("Matale Intergrated WSP") == "Matale Integrated WSP"
+    assert sheetfix.tidy_place("Procurement Planinig & Monitoring Unit") == "Procurement Planning & Monitoring Unit"
+    assert sheetfix.tidy_place("AGM (NRW South)Head Office") == "AGM (NRW South) Head Office"
+    assert sheetfix.tidy_place("CE ( Mapping) ") == "CE (Mapping)"
+    assert sheetfix.tidy_place("Kandy integrated WSP") == "Kandy Integrated WSP"
+    cc = {"_cc": "500", "_cc_name": "RSC (East)"}
+    hill = {"_cc": "600", "_cc_name": "Hillpota WSP"}
+    town = {"_cc": "700", "_cc_name": "Town WSP"}
+    cleaned = _rows(dict(cc, work_place="RSC(E)"), dict(cc, work_place="RSc(East)"), dict(cc, work_place="RSC(East)"),
+                    dict(cc, work_place="RSC(Esatern Office)"),
+                    dict(hill, work_place="Hilpota WSP"), dict(hill, work_place="hilpota WSP"),
+                    dict(town, work_place="Twn(N) II"), dict(town, work_place="Twn(N) II"), dict(town, work_place="Twn(N) I"),
+                    dict(town, work_place="Coporate Planning"))
+    sheetfix.tidy_work_places(cleaned)
+    got = [r["work_place"] for r, _f in cleaned]
+    assert got[:3] == ["RSC (East)"] * 3
+    assert got[3] == "RSC (Eastern Office)"
+    assert got[4:6] == ["Hillpota WSP"] * 2
+    assert got[6:9] == ["Twn (N) II", "Twn (N) II", "Twn (N) I"]   # phase I and phase II are different places
+    assert got[9] == "Corporate Planning"
+    assert all(len(f) == 1 for _r, f in cleaned[:6])               # one note for each changed cell
+
+
+def test_dates_are_not_copied_into_a_column_left_empty():
+    from wspstaff import sheetfix
+    cleaned = _rows({"duty_report_date": "2024-01-02"}, {"duty_report_date": "2024-02-03"})
+    sheetfix.fill_dates(cleaned)
+    assert all("appointment_date" not in r for r, _f in cleaned)
+    cleaned = _rows({"duty_report_date": "2024-01-02"}, {"appointment_date": "2024-02-01", "duty_report_date": "2024-02-03"})
+    sheetfix.fill_dates(cleaned)
+    assert cleaned[0][0]["appointment_date"] == "2024-01-02"
+
+
+def test_appointment_basis_from_the_whole_sheet():
+    from wspstaff import sheetfix
+    cleaned = _rows(*([{"appointment_basis": "Project Contract"}] * 9 + [{}]))
+    sheetfix.fill_from_sheet(cleaned, "appointment_basis", "appointment basis")
+    assert cleaned[-1][0]["appointment_basis"] == "Project Contract"
+    cleaned = _rows(*([{"appointment_basis": "Project Contract"}] * 3 + [{"appointment_basis": "Permanent"}] * 3 + [{}]))
+    sheetfix.fill_from_sheet(cleaned, "appointment_basis", "appointment basis")
+    assert "appointment_basis" not in cleaned[-1][0]

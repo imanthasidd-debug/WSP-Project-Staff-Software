@@ -12,7 +12,7 @@ def test_nic_old_and_new():
     assert b["dob"] == a["dob"]
     assert not logic.nic_info("12/05/1990")["valid"]
     assert "missing" in logic.nic_info("901234567")["error"]
-    assert not logic.nic_info("1908403827V")["valid"]
+    assert not logic.nic_info("1851234567V")["valid"]
 
 
 def test_mask_and_dates():

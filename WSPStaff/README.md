@@ -56,15 +56,25 @@ should read `RESULT: PASSED`.
      (cost centres), the corrections it made and the rows that still need checking.
    - Mistakes in the sheet are corrected as it is read (see *Corrections made* in the list), for example:
      - a title typed in the name (`Mr. H.M.K.Perera` → `H.M.K. Perera`, title Mr.)
+     - initials written without dots, or a few names in small letters when the rest are in capitals
+       (`HS PERERA` → `H.S. PERERA`, `EA Kumari` → `E.A. KUMARI`) – the dots are what the letters and
+       the Sinhala names need
      - NIC numbers that Excel turned into numbers or that lost their V, and the NIC and date of birth typed in each
-       other's columns
-     - a date of birth that does not match the NIC (day and month swapped, or another date: the NIC's is used)
+       other's columns; an NIC with one digit too many or two digits swapped, when only one reading agrees with the
+       date of birth
+     - a date of birth that does not match the NIC (day and month swapped, the year typed as 1987 for 1978, or
+       another date: the NIC's is used); a date of birth that is not possible (under 16) is left empty
      - dates typed as text (`05/01/23`, `5th Jan 2023`), Excel day numbers, and `N/A`, `-`, `nil` in empty cells
      - salaries typed as `Rs. 52,000/=`, mobile numbers that lost their 0, capital letters in e-mail addresses
      - short forms and different spellings of the same designation, work place or cost centre
        (`Engineering Asst. (Civil)`, `ENGINEERING ASSISTANT (CIVIL)` → `Engineering Assistant (Civil)`)
-     - a missing appointment or duty report date (the other is used), and a missing PMU / O&M or contract end date
-       (taken from the other staff of the same cost centre when nearly all of them have the same)
+     - work places written in different ways within a cost centre (`RSC(N)`, `RSc(North)` → `RSC (North)`,
+       `KNPIWP` → `KNPIWSP`), words typed wrongly in work places and cost centre names (`Intergrated`,
+       `Coporate`, `Wesrern`, `Thambuttegama` against the cost centre's `Thambuthegama`) and missing spaces around
+       brackets; places that differ only in a number (Phase I and Phase II) are kept apart
+     - a missing appointment or duty report date (the other is used, unless the column is empty for everyone), and
+       a missing PMU / O&M or contract end date (taken from the other staff of the same cost centre when nearly all
+       of them have the same); a missing appointment basis when every other row of the sheet has the same
      - the same staff member typed twice (the rows are merged); an Employee No. given to two different people
        is left empty for the second one, so both can be imported, and shown under *To check*
    - **Save corrected copy…** writes a corrected Excel file next to the original: each changed cell is yellow and

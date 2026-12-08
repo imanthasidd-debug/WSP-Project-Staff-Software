@@ -67,9 +67,21 @@ def designation(v):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def nic(v):
+def _nic_repair(s: str, dob) -> str | None:
+    """An NIC with one extra character or two characters swapped, put right when exactly one way of doing so gives
+    a valid NIC that agrees with the date of birth ('1851234567V' with born 2 May 1985 → '851234567V')."""
+    if not dob:
+        return None
+    tries = {s[:i] + s[i + 1:] for i in range(len(s))}
+    tries |= {s[:i] + s[i + 1] + s[i] + s[i + 2:] for i in range(len(s) - 1)}
+    good = {t for t in tries if logic.nic_info(t)["valid"] and logic.nic_info(t)["dob"] == dob}
+    return good.pop() if len(good) == 1 else None
+
+
+def nic(v, dob=None):
     """Returns (NIC, note). Numbers stored by Excel (1.99E+11, 853456789.0) are written back as text, letters O and
-    I typed for 0 and 1 are put right and the missing V of an old NIC is added."""
+    I typed for 0 and 1 are put right and the missing V of an old NIC is added. With the date of birth, an NIC with
+    one digit too many or two digits swapped is put right when only one reading fits the date."""
     if is_blank(v):
         return None, None
     if isinstance(v, float) and v.is_integer():
@@ -83,6 +95,10 @@ def nic(v):
             return t, f"letters typed for numbers in the NIC ({raw} → {t})"
     if re.fullmatch(r"\d{9}", s) and logic.nic_info(s + "V")["dob"]:
         return s + "V", f"the letter V was missing at the end of the NIC ({raw} → {s}V)"
+    if logic.nic_info(s)["error"] and re.fullmatch(r"\d{8,13}[VX]?", s):
+        t = _nic_repair(s, dob)
+        if t:
+            return t, f"NIC had a digit too many or two digits swapped – put right from the date of birth ({raw} → {t})"
     note = None
     if s != raw.upper() and logic.nic_info(s)["valid"] and not re.fullmatch(r"\d+", raw):
         note = f"spaces or dashes removed from the NIC ({raw} → {s})"
@@ -177,6 +193,9 @@ def check_dob(rec: dict, fixes: list):
         if _swap(dob) == ni["dob"]:
             fixes.append(f"date of birth had the day and month swapped ({logic.fmt_date(dob)} → "
                          f"{logic.fmt_date(ni['dob'])})")
+        elif (dob.month, dob.day) == (ni["dob"].month, ni["dob"].day) and dob.year // 100 == ni["dob"].year // 100 \
+                and f"{dob.year % 100:02d}"[::-1] == f"{ni['dob'].year % 100:02d}":
+            fixes.append(f"date of birth had the year typed as {dob.year} instead of {ni['dob'].year}")
         elif dob.year == ni["dob"].year + 100 or dob.year == ni["dob"].year - 100:
             fixes.append(f"date of birth had the wrong century ({logic.fmt_date(dob)} → {logic.fmt_date(ni['dob'])})")
         else:
@@ -190,8 +209,7 @@ def check_dob(rec: dict, fixes: list):
 
 
 def check_dates(rec: dict, fixes: list):
-    """Appointment and duty report dates: one is used for the other when missing; a duty report date before the
-    appointment with the day and month swapped is put right."""
+    """A duty report date before the appointment, with the day and month of one of them swapped, is put right."""
     a, d = logic.to_date(rec.get("appointment_date")), logic.to_date(rec.get("duty_report_date"))
     if a and d and d < a:
         s = _swap(d)
@@ -204,12 +222,6 @@ def check_dates(rec: dict, fixes: list):
                 rec["appointment_date"] = s.isoformat()
                 fixes.append(f"appointment date had the day and month swapped ({logic.fmt_date(a)} → "
                              f"{logic.fmt_date(s)})")
-    if d and not a:
-        rec["appointment_date"] = rec["duty_report_date"]
-        fixes.append("appointment date missing – the duty report date is used")
-    elif a and not d:
-        rec["duty_report_date"] = rec["appointment_date"]
-        fixes.append("duty report date missing – the appointment date is used")
 
 
 def _key(s) -> str:
@@ -321,3 +333,263 @@ def merge_duplicates(cleaned: list) -> list:
         rec["_dup_of"] = hrec.get("_row")
         dups.append(rec)
     return dups
+
+
+# ---------------------------------------------------------------------------
+# names written one way through the sheet
+# ---------------------------------------------------------------------------
+_LEAD = re.compile(r"^([A-Z]{2,8})\s+(\S.*)$")
+
+
+def _initials(tok: str) -> bool:
+    """Capital letters that are initials, not a word ('HMRKGCP', 'HM', 'EA' – not 'SAMAN')."""
+    if not 2 <= len(tok) <= 8:
+        return False
+    vowels = sum(ch in "AEIOU" for ch in tok)
+    return len(tok) <= 4 or vowels / len(tok) < 0.4
+
+
+def tidy_names(cleaned: list):
+    """Names with initials written like the rest of the sheet, with dots after the initials (the form letters and
+    the Sinhala names need): 'HS PERERA' → 'H.S. PERERA', and in capitals when nearly all are
+    ('EA Kumari' → 'E.A. KUMARI'). Only done when most of the sheet is written that way."""
+    names = [r["name"] for r, _f in cleaned if r.get("name")]
+
+    def initials_first(n):
+        m = _LEAD.match(n)
+        if not m or not _initials(m.group(1)):
+            return None
+        rest = max((len(w) for w in re.findall(r"[A-Za-z]+", m.group(2))), default=0)
+        vowels = any(ch in "AEIOU" for ch in m.group(1))
+        return m if len(m.group(1)) < rest or not vowels else None
+    style = caps = False
+    if len(names) >= 5:
+        dotted = sum(1 for n in names if re.match(r"^([A-Za-z]\.)+\s*\S", n))
+        lead = sum(1 for n in names if initials_first(n) or re.match(r"^[A-Z]\s+\S", n))
+        style = (dotted + lead) / len(names) >= 0.8
+        caps = sum(1 for n in names if n == n.upper()) / len(names) >= 0.7
+    for rec, fixes in cleaned:
+        n = rec.get("name")
+        if not n:
+            continue
+        m = initials_first(n) if style else None
+        if m:
+            n = ".".join(m.group(1)) + ". " + m.group(2)
+        if caps and n != n.upper():
+            n = n.upper()
+        rec["name"] = n
+        was = rec.get("_name_in")
+        if was and logic.clean_name(was) != n:
+            fixes.append(f"name written like the others ({was} → {n})")
+
+
+# ---------------------------------------------------------------------------
+# work places and cost centre names
+# ---------------------------------------------------------------------------
+# words found in project and office names, spelled right (a word one or two letters away is put right)
+DOMAIN_WORDS = """Integrated Integrate Planning Monitoring Procurement Corporate Western Southern Northern Eastern Central
+Office Production Regional Manager Supply Water Project Projects Scheme Sewerage Treatment Plant Energy Saving
+Expansion District Package Management Waste Connection House General Assistant Additional Secretaries Chairman
+Mapping Designs Design Development Operation Maintenance Laboratory Greater Rural Urban Phase Stage Division
+Section Engineer Engineering Provincial Province Commercial Finance Administration Human Resources Unit North South
+East West Area Construction Rehabilitation Augmentation Improvement Distribution Intake Reservoir Pumping Station
+Transmission Network Services Service Programme Program Sanitation Drainage Groundwater Investigation Technical
+Planning Strategic Deputy Assistant Chief Senior Officer Officers Engineers Centre Center Head Branch
+Stores Workshop Circuit Island Islandwide Treatment Plants Schemes""".split()
+_DOMAIN = {w.lower(): w for w in DOMAIN_WORDS}
+
+
+def _lev(a: str, b: str, cap: int = 3) -> int:
+    """Edit distance (insert, delete, change, swap of two letters), stopped at `cap`."""
+    if abs(len(a) - len(b)) >= cap:
+        return cap
+    prev2, prev = None, list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+            if prev2 is not None and i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        prev2, prev = prev, cur
+    return min(prev[-1], cap)
+
+
+def _close(word: str, choices) -> str | None:
+    """The one choice a word is a slip of the keyboard away from (same first letter, 1 edit, 2 for long words)."""
+    w = word.lower()
+    if len(w) < 5:
+        return None
+    best = []
+    for c in set(choices):
+        cl = c.lower()
+        if cl == w or cl[0] != w[0]:
+            continue
+        d = _lev(w, cl)
+        if d <= (2 if len(w) >= 8 else 1):
+            best.append((d, c))
+    best.sort()
+    if best and (len(best) == 1 or best[0][0] < best[1][0]):
+        return best[0][1]
+    return None
+
+
+def _same_case(word: str, model: str) -> str:
+    if word.isupper():
+        return model.upper()
+    if word.islower() and not word[:1].isupper():
+        return model.lower() if not model[:1].isupper() else model
+    return model
+
+
+def _spacing(v) -> str | None:
+    """Spaces around brackets and after commas as in print: 'RSC(North)II' → 'RSC (North) II'."""
+    s = logic.clean_text(v)
+    if not s:
+        return s
+    s = re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", s))
+    s = re.sub(r"(?<=[A-Za-z0-9])\((?=[A-Za-z])", " (", s)
+    s = re.sub(r"\)(?=[A-Za-z0-9])", ") ", s)
+    return re.sub(r",(?=[A-Za-z])", ", ", s)
+
+
+def tidy_place(v: str | None) -> str | None:
+    """A project / office name: spaces around brackets and commas, and English words spelled right
+    ('Intergrated' → 'Integrated', 'Planinig' → 'Planning', 'CE ( Mapping)' → 'CE (Mapping)')."""
+    s = _spacing(v)
+    if not s:
+        return s
+
+    def fix(m):
+        w = m.group(0)
+        if w.lower() in _DOMAIN:
+            right = _DOMAIN[w.lower()]
+            return right if w.islower() and len(w) > 3 else w
+        c = _close(w, DOMAIN_WORDS)
+        return _same_case(w, c) if c else w
+    return re.sub(r"[A-Za-z]+", fix, s)
+
+
+def _odd_caps(s: str) -> int:
+    """How many words are capitalised oddly ('RSc', 'tHambu')."""
+    return sum(1 for w in re.findall(r"[A-Za-z]+", s) if not (w.isupper() or w.islower() or w.istitle()))
+
+
+_ROMAN = re.compile(r"^(i{1,3}|iv|v|vi{1,3}|ix|x)$", re.I)
+
+
+def _marks(s: str) -> tuple:
+    """The numbers in a name (digits and I, II, III …): names that differ in them are different places."""
+    return tuple(t.lower() for t in re.findall(r"[A-Za-z]+|\d+", s) if t.isdigit() or _ROMAN.match(t))
+
+
+def _short_form(short: str, full: str) -> bool:
+    """'RSC(N)' is a short form of 'RSC(North)' and 'KG' of 'KGI': word by word, each a beginning of the other's."""
+    a, b = re.findall(r"[A-Za-z]+|\d+", short.lower()), re.findall(r"[A-Za-z]+|\d+", full.lower())
+    if len(a) != len(b) or _marks(short) != _marks(full) or a == b:
+        return False
+    return all(y.startswith(x) for x, y in zip(a, b))
+
+
+def tidy_work_places(cleaned: list) -> None:
+    """One spelling for each work place. Within each cost centre, a work place written differently by other staff
+    of the same cost centre is written like them when it is a short form of it ('RSC(N)' → 'RSC(North)',
+    'KG' → 'KGI'), one letter away ('KNPIWP' → 'KNPIWSP') or has a word typed wrongly ('RSC(Wesrern South)',
+    'OIC(Kelaniya/Peliyagaoda)' against the cost centre 'OIC (Kelaniya / Paliyagoda)'). A work place that is the
+    cost centre's own name is written as the cost centre writes it."""
+    cc_name = {}
+    for rec, _f in cleaned:
+        g = rec.get("_cc") or rec.get("_cc_name")
+        if g and rec.get("_cc_name"):
+            cc_name.setdefault(g, rec["_cc_name"])
+    official = {_key(n): n for n in cc_name.values()}
+    # 1. words typed wrongly: against the words of the row's own cost centre name, then the usual words (those only
+    #    for a word used once or twice – a word written the same way by many is how the office is called)
+    used = Counter(w.lower() for r, _f in cleaned for w in re.findall(r"[A-Za-z]+", r.get("work_place") or ""))
+    was, typo = {}, set()
+    for rec, _f in cleaned:
+        if rec.get("work_place"):
+            was[id(rec)] = rec["work_place"]
+    for rec, _fixes in cleaned:
+        wp = rec.get("work_place")
+        if not wp:
+            continue
+        own = re.findall(r"[A-Za-z]+", cc_name.get(rec.get("_cc") or rec.get("_cc_name"), ""))
+
+        def fix(m, own=own):
+            w = m.group(0)
+            c = _close(w, own)
+            if not c and w.lower() not in _DOMAIN and used[w.lower()] <= 2:
+                c = _close(w, DOMAIN_WORDS)
+            return _same_case(w, c) if c else w
+        new = re.sub(r"[A-Za-z]+", fix, _spacing(wp))
+        if _key(new) != _key(wp):
+            typo.add(id(rec))
+        if new != wp:
+            rec["work_place"] = new
+    # 2. short forms and near spellings within a cost centre
+    groups = defaultdict(Counter)
+    shown = {}
+    for rec, _f in cleaned:
+        g = rec.get("_cc") or rec.get("_cc_name")
+        if g and rec.get("work_place"):
+            groups[g][_key(rec["work_place"])] += 1
+            shown.setdefault(_key(rec["work_place"]), rec["work_place"])
+    target = {}
+    for g, c in groups.items():
+        keys = [k for k, _n in c.most_common()]
+        for k in keys:
+            for other in keys:
+                if other == k or c[other] < c[k] or len(other) <= len(k):
+                    continue
+                if _short_form(shown[k], shown[other]) or (
+                        len(k) >= 5 and _lev(k, other) <= 1 and _marks(shown[k]) == _marks(shown[other])):
+                    target[(g, k)] = other
+                    break
+    # 3. the spelling used: the cost centre's own, else the one used most (not oddly capitalised)
+    spell = defaultdict(Counter)
+    for rec, _f in cleaned:
+        if rec.get("work_place"):
+            spell[_key(rec["work_place"])][rec["work_place"]] += 1
+    for rec, fixes in cleaned:
+        wp = rec.get("work_place")
+        if not wp:
+            continue
+        g = rec.get("_cc") or rec.get("_cc_name")
+        k = target.get((g, _key(wp)), _key(wp))
+        if k in official:
+            best = official[k]
+        else:
+            best = sorted(spell[k].items(), key=lambda t: (_odd_caps(t[0]), -t[1], t[0].isupper()))[0][0]
+        rec["work_place"] = best
+        old = was[id(rec)]
+        if best != old:
+            how = ("spelling corrected" if id(rec) in typo else "spacing and capitals tidied" if _key(old) == _key(best)
+                   else "written as in the other rows")
+            fixes.append(f"work place {how} ({old} → {best})")
+
+
+def fill_from_sheet(cleaned: list, field: str, label: str, share=0.9):
+    """A missing value that every other row of the sheet has the same: 'Project Contract' for all the staff."""
+    c = Counter(r.get(field) for r, _f in cleaned if r.get(field))
+    if not c:
+        return
+    val, n = c.most_common(1)[0]
+    if n >= 5 and n / sum(c.values()) >= share:
+        for rec, fixes in cleaned:
+            if not rec.get(field):
+                rec[field] = val
+                fixes.append(f"{label} missing – {val}, as for the other staff in the list")
+
+
+def fill_dates(cleaned: list):
+    """A missing appointment or duty report date taken from the other one – only when the sheet gives that date
+    for other staff (a column left empty for everyone is left empty)."""
+    has = {k: any(r.get(k) for r, _f in cleaned) for k in ("appointment_date", "duty_report_date")}
+    for rec, fixes in cleaned:
+        a, d = rec.get("appointment_date"), rec.get("duty_report_date")
+        if d and not a and has["appointment_date"]:
+            rec["appointment_date"] = d
+            fixes.append("appointment date missing – the duty report date is used")
+        elif a and not d and has["duty_report_date"]:
+            rec["duty_report_date"] = a
+            fixes.append("duty report date missing – the appointment date is used")
