@@ -19,7 +19,7 @@ from . import Page, label, search_box
 
 RULE_FIELDS = [
     ("age_limit", "Age limit (years)", 50, 70, "Contracts should not run past the day before this birthday."),
-    ("warn_days", "Show contracts ending within (days)", 30, 365, "'Expiring soon' on the dashboard and lists."),
+    ("warn_days", "Show contracts ending within (days)", 30, 365, "'Expiring soon' on My work and in the lists."),
     ("urgent_days", "Urgent when ending within (days)", 7, 120, "'Expires ≤ N days' – shown in orange."),
     ("default_months", "Default extension period (months)", 1, 60, "Suggested period for new extensions."),
 ]
@@ -217,7 +217,7 @@ class SettingsPage(Page):
     # ================================================================== rules
     def _rules_tab(self):
         outer, _sa, _b, lay = scroll_page(margins=(0, 12, 8, 8))
-        c = Card("Contract and extension rules", "Used by the dashboard, the alerts and the checks on every extension "
+        c = Card("Contract and extension rules", "Used by My work, the alerts and the checks on every extension "
                  "request. Set them to match the current MSD / DMS and NWSDB circulars.")
         g = FormGrid(1)
         self.rule_w = {}

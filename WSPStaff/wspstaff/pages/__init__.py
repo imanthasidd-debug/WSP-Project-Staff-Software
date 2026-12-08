@@ -35,7 +35,7 @@ def search_box(placeholder="Search…") -> QLineEdit:
 
 
 class DrillChip(QFrame):
-    """'Showing: Contracts ending ≤ 30 days  ×' – set from dashboard clicks."""
+    """'Showing: Contracts ending ≤ 30 days  ×' – set from My work and alert clicks."""
     cleared = Signal()
 
     def __init__(self, parent=None):

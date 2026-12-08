@@ -64,8 +64,13 @@ def make(path: str, rows: int = 40, seed: int = 7) -> str:
                    datetime.combine(end, datetime.min.time()) if end else None])
     # a few typical problems of real staff lists, so the import checks can be seen working
     ws.cell(row=3, column=4, value="12/05/1990")          # a date typed in the NIC column
-    ws.cell(row=4, column=4, value=None)                  # NIC missing
-    ws.cell(row=5, column=15, value=None)                 # contract end missing
+    ws.cell(row=4, column=4).value = None                 # NIC missing
+    ws.cell(row=5, column=15).value = None                # contract end missing
+    ws.cell(row=6, column=2, value="Mr. " + ws.cell(row=6, column=2).value)       # title typed in the name
+    ws.cell(row=7, column=12, value=f"Rs. {ws.cell(row=7, column=12).value:,}/=")  # salary typed as text
+    ws.cell(row=8, column=14, value="N/A")                                         # 'N/A' for a date
+    ws.cell(row=9, column=3, value="Engineering Asst. (Civil)")                    # short form of the designation
+    ws.cell(row=10, column=13, value=ws.cell(row=10, column=13).value.strftime("%d/%m/%Y"))   # date typed as text
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     wb.save(path)
     return path

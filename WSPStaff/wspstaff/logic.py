@@ -145,7 +145,8 @@ def sod_conflict(ext: dict, action: str, username: str, rules: dict | None = Non
 # dates
 # ---------------------------------------------------------------------------
 _DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/%m/%d", "%Y.%m.%d", "%d %b %Y", "%d %B %Y",
-                 "%d-%b-%Y", "%d-%b-%y")
+                 "%d-%b-%Y", "%d-%b-%y", "%b %d %Y", "%B %d %Y", "%d %b %y", "%d %B %y", "%Y %b %d", "%Y %B %d")
+_SHORT_YEAR = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2})")
 
 
 def to_date(v) -> date | None:
@@ -157,14 +158,32 @@ def to_date(v) -> date | None:
     if isinstance(v, date):
         return v
     if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if 1800 <= v <= 2200 and float(v).is_integer():
+            return None                            # a year on its own is not a date
         if 1000 < v < 80000:                       # Excel serial day number
             return date(1899, 12, 30) + timedelta(days=int(v))
         return None
     s = str(v).strip()
     if not s:
         return None
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}T.*", s):
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}[T ].*", s):
         s = s[:10]
+    if re.fullmatch(r"\d{5}(\.0+)?", s):            # an Excel serial number stored as text
+        return to_date(float(s))
+    # '5th Jan 2023', 'Jan 5, 2023', '05 - 01 - 2023'
+    s = re.sub(r"(?<=\d)(st|nd|rd|th)\b", "", s, flags=re.I)
+    s = re.sub(r"\s*([/.\-])\s*", r"\1", s.replace(",", " "))
+    s = re.sub(r"\s+", " ", s).strip(" .")
+    m = _SHORT_YEAR.fullmatch(s)
+    if m:                                          # 05/01/23 – a two-digit year
+        a, b, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        y += 2000 if y <= (date.today().year % 100) + 10 else 1900
+        for d_, m_ in ((a, b), (b, a)):
+            try:
+                return date(y, m_, d_)
+            except ValueError:
+                pass
+        return None
     for f in _DATE_FORMATS:
         try:
             return datetime.strptime(s, f).date()
@@ -342,8 +361,9 @@ def to_num(v):
         return None
     if isinstance(v, (int, float)):
         return float(v)
+    s = re.sub(r"(?i)\b(rs|lkr|rupees)\b\.?|/=|/-|=|\s|,", "", str(v)).strip().rstrip("-.")
     try:
-        return float(str(v).replace(",", "").replace("Rs.", "").replace("Rs", "").strip())
+        return float(s)
     except ValueError:
         return None
 
@@ -414,7 +434,7 @@ def data_issues(emp: dict, today: date, dup_nic: set | None = None, dup_no: set 
 
 
 def enrich(emp: dict, today: date, rules: dict, projects: dict, dup_nic=None, dup_no=None) -> dict:
-    """Adds computed '_' fields used by tables, filters and the dashboard."""
+    """Adds computed '_' fields used by tables, filters and My work."""
     e = dict(emp)
     p = projects.get(e.get("project_id")) or {}
     dob = to_date(e.get("dob"))

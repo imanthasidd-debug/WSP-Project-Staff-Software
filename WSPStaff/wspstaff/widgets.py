@@ -1,5 +1,4 @@
-"""Reusable UI building blocks: logo, cards, KPI tiles, smart tables with status chips,
-simple bar / column charts, date fields."""
+"""Reusable UI building blocks: logo, cards, banners, smart tables with status chips, date fields."""
 from __future__ import annotations
 
 import os
@@ -11,8 +10,8 @@ from PySide6.QtGui import (QColor, QFont, QIcon, QKeySequence, QLinearGradient, 
                            QPixmap, QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCalendarWidget, QCheckBox, QDateEdit, QFrame,
                                QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
-                               QTableView, QToolButton, QToolTip, QVBoxLayout, QWidget, QWidgetAction)
+                               QLabel, QLineEdit, QMenu, QPushButton, QStyle, QStyledItemDelegate,
+                               QTableView, QToolButton, QVBoxLayout, QWidget, QWidgetAction)
 
 from . import logic, theme
 
@@ -197,62 +196,6 @@ class Card(QFrame):
         super().mouseReleaseEvent(e)
 
 
-class KpiCard(QFrame):
-    clicked = Signal()
-
-    def __init__(self, title: str, icon: str, color: str, parent=None):
-        super().__init__(parent)
-        self.setObjectName("Card")
-        self.setProperty("clickable", "true")
-        self.setCursor(Qt.PointingHandCursor)
-        self.color = color
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(16, 14, 14, 14)
-        lay.setSpacing(12)
-        badge = QLabel(theme.ICONS.get(icon, icon))
-        badge.setAlignment(Qt.AlignCenter)
-        badge.setFixedSize(44, 44)
-        badge.setStyleSheet(f"background: {theme.rgba(color, 0.15)}; color: {color}; border-radius: 22px;"
-                            f"font-family: '{theme.ICON_FONT}'; font-size: 19px;")
-        lay.addWidget(badge, 0, Qt.AlignTop)
-        col = QVBoxLayout()
-        col.setSpacing(0)
-        self.t = QLabel(title.upper())
-        self.t.setObjectName("KpiTitle")
-        self.v = QLabel("–")
-        self.v.setObjectName("KpiValue")
-        self.v.setStyleSheet(f"color: {color};")
-        self.s = QLabel("")
-        self.s.setObjectName("KpiSub")
-        col.addWidget(self.t)
-        col.addWidget(self.v)
-        col.addWidget(self.s)
-        lay.addLayout(col, 1)
-        self.setMinimumHeight(96)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setToolTip("Click to list them")
-        shadow(self)
-
-    def set(self, value, sub="", title=None):
-        self.v.setText(str(value))
-        self.s.setText(sub)
-        if title:
-            self.t.setText(title.upper())
-
-    def paintEvent(self, e):
-        super().paintEvent(e)
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(self.color))
-        p.drawRoundedRect(QRectF(0, 12, 4, self.height() - 24), 2, 2)
-
-    def mouseReleaseEvent(self, e):
-        if e.button() == Qt.LeftButton:
-            self.clicked.emit()
-        super().mouseReleaseEvent(e)
-
-
 def icon_button(text: str, icon: str, primary=False, danger=False, tooltip=None, kind=None) -> QPushButton:
     kind = kind or ("primary" if primary else "danger" if danger else "default")
     b = QPushButton(text)
@@ -359,14 +302,6 @@ class Toast(QFrame):
     def _anim_done(self):
         if self.eff.opacity() < 0.05:
             self.hide()
-
-
-# ---------------------------------------------------------------------------
-# table model / proxy / delegates
-# ---------------------------------------------------------------------------
-
-def set_kpi_tip(card, tip):
-    card.setToolTip(tip)
 
 
 # ---------------------------------------------------------------------------
@@ -793,141 +728,6 @@ class DataTable(QWidget):
             lines.append("\t".join(self.model.display(r, k, kind).replace("\t", " ") for k, _, kind in cols))
         QApplication.clipboard().setText("\n".join(lines))
         return len(rows)
-
-
-# ---------------------------------------------------------------------------
-# simple charts (QPainter – no extra libraries)
-# ---------------------------------------------------------------------------
-class BarChart(QWidget):
-    """Horizontal bars with labels and values. Click a bar → clicked(label)."""
-    clicked = Signal(str)
-
-    def __init__(self, color=None, max_bars=10, parent=None):
-        super().__init__(parent)
-        self.items: list[tuple[str, float, str | None]] = []
-        self.color = color or theme.PRIMARY
-        self.max_bars = max_bars
-        self._hits = []
-        self.setMouseTracking(True)
-        self.setMinimumHeight(120)
-
-    def set_data(self, items):
-        """items: [(label, value)] or [(label, value, color)] – shown in the given order."""
-        self.items = [(t[0], t[1], t[2] if len(t) > 2 else None) for t in items][: self.max_bars]
-        self.setMinimumHeight(max(120, 30 * len(self.items) + 12))
-        self.update()
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        self._hits = []
-        if not self.items:
-            p.setPen(QColor(theme.MUTED))
-            p.drawText(self.rect(), Qt.AlignCenter, "No data")
-            return
-        w, rh = self.width(), 30
-        fm = p.fontMetrics()
-        label_w = min(int(w * 0.42), max(fm.horizontalAdvance(t[0]) for t in self.items) + 12)
-        vmax = max((t[1] for t in self.items), default=1) or 1
-        val_w = fm.horizontalAdvance(f"{int(vmax):,}") + 14
-        for i, (lbl, val, col) in enumerate(self.items):
-            y = 6 + i * rh
-            p.setPen(QColor(theme.TEXT_2))
-            p.drawText(QRectF(0, y, label_w - 8, rh - 6), Qt.AlignRight | Qt.AlignVCenter,
-                       fm.elidedText(lbl, Qt.ElideRight, label_w - 10))
-            track = QRectF(label_w, y + 5, w - label_w - val_w, rh - 16)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(theme.TRACK))
-            p.drawRoundedRect(track, 4, 4)
-            bw = max(4.0, track.width() * (val / vmax)) if val else 0
-            p.setBrush(QColor(col or self.color))
-            p.drawRoundedRect(QRectF(track.left(), track.top(), bw, track.height()), 4, 4)
-            p.setPen(QColor(theme.TEXT))
-            p.drawText(QRectF(track.left() + bw + 6, y, val_w + 40, rh - 6), Qt.AlignLeft | Qt.AlignVCenter,
-                       f"{int(val):,}")
-            self._hits.append((QRectF(0, y, w, rh), lbl, val))
-
-    def _hit(self, pos):
-        for r, lbl, val in self._hits:
-            if r.contains(QPointF(pos)):
-                return lbl, val
-        return None
-
-    def mouseMoveEvent(self, e):
-        h = self._hit(e.position())
-        self.setCursor(Qt.PointingHandCursor if h else Qt.ArrowCursor)
-        if h:
-            QToolTip.showText(e.globalPosition().toPoint(), f"{h[0]}: {int(h[1]):,} – click to list them", self)
-
-    def mouseReleaseEvent(self, e):
-        h = self._hit(e.position())
-        if h and e.button() == Qt.LeftButton:
-            self.clicked.emit(h[0])
-
-
-class ColumnChart(QWidget):
-    """Vertical columns (e.g. contracts ending per month). Click a column → clicked(key)."""
-    clicked = Signal(object)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.items = []          # (key, label, value, color)
-        self._hits = []
-        self.setMouseTracking(True)
-        self.setMinimumHeight(200)
-
-    def set_data(self, items):
-        self.items = items
-        self.update()
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        self._hits = []
-        if not self.items:
-            p.setPen(QColor(theme.MUTED))
-            p.drawText(self.rect(), Qt.AlignCenter, "No data")
-            return
-        w, h = self.width(), self.height()
-        top, bottom = 22, h - 26
-        n = len(self.items)
-        slot = w / n
-        vmax = max((t[2] for t in self.items), default=1) or 1
-        fm = p.fontMetrics()
-        p.setPen(QPen(QColor(theme.AXIS), 1))
-        p.drawLine(QPointF(0, bottom), QPointF(w, bottom))
-        for i, (key, lbl, val, col) in enumerate(self.items):
-            x = i * slot
-            bw = min(slot * 0.62, 46)
-            bh = (bottom - top) * (val / vmax) if val else 0
-            r = QRectF(x + (slot - bw) / 2, bottom - bh, bw, bh)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(col or theme.PRIMARY))
-            if bh:
-                p.drawRoundedRect(r, 4, 4)
-            p.setPen(QColor(theme.TEXT))
-            if val:
-                p.drawText(QRectF(x, bottom - bh - 20, slot, 18), Qt.AlignCenter, f"{int(val)}")
-            p.setPen(QColor(theme.MUTED))
-            p.drawText(QRectF(x, bottom + 4, slot, 20), Qt.AlignCenter, fm.elidedText(lbl, Qt.ElideRight, int(slot)))
-            self._hits.append((QRectF(x, top, slot, bottom - top + 24), key, lbl, val))
-
-    def _hit(self, pos):
-        for r, key, lbl, val in self._hits:
-            if r.contains(QPointF(pos)):
-                return key, lbl, val
-        return None
-
-    def mouseMoveEvent(self, e):
-        h = self._hit(e.position())
-        self.setCursor(Qt.PointingHandCursor if h and h[2] else Qt.ArrowCursor)
-        if h:
-            QToolTip.showText(e.globalPosition().toPoint(), f"{h[1]}: {int(h[2])} – click to list them", self)
-
-    def mouseReleaseEvent(self, e):
-        h = self._hit(e.position())
-        if h and h[2] and e.button() == Qt.LeftButton:
-            self.clicked.emit(h[0])
 
 
 # ---------------------------------------------------------------------------
