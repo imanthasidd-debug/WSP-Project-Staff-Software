@@ -42,9 +42,14 @@ class ProjectDialog(AppDialog):
                                  "ඒකාබද්ධ ජල සම්පාදන ව්‍යාපෘතිය - අදියර III")
         f["short_name_si"] = g.add("Short name in Sinhala", QLineEdit(), span=2,
                                    tip="Used where the letters name the Project Director, e.g. අම්පාර අදියර III ව්‍යාපෘතිය")
+        self._si_auto = set()
+        f["name"].textEdited.connect(lambda _t: self._auto_si())
+        for k in ("name_si", "short_name_si"):
+            f[k].textEdited.connect(lambda _t, k=k: (self._si_auto.discard(k), self._mark_si(k)))
         f["category"] = g.add("PMU / O&M", combo(CATEGORIES, editable=True))
         f["funding"] = g.add("Funding", combo(logic.FUNDING, editable=True))
-        f["director"] = g.add("Project Director / head", QLineEdit(), span=2)
+        f["director"] = g.add("Project Director / head", combo(self.db.distinct("director", "projects"), editable=True),
+                              span=2, tip="Choose from the list (heads of the other projects) or type")
         f["start_date"] = g.add("Project start", DateField())
         f["closing_date"] = g.add("Project closing date", DateField(),
                                   tip="Follows the latest Cabinet decision that gives a project period. You can also "
@@ -156,8 +161,32 @@ class ProjectDialog(AppDialog):
             self.tabs.setTabEnabled(i, not new)
         self.b_del.setVisible(not new and self.main.can("delete"))
         self.b_save.setVisible(self.can_edit)
+        self._si_auto.clear()
+        if self.can_edit:
+            self._auto_si()
         self._original = self._collect()
         self._refresh_lists()
+
+    def _auto_si(self):
+        """Empty Sinhala names: show the program's version (written from the English name), marked for checking."""
+        from . import sinhala
+        name_si = sinhala.project_si(self.f["name"].text())
+        for k, val in (("name_si", name_si), ("short_name_si", None)):
+            w = self.f[k]
+            if w.text().strip() and k not in self._si_auto:
+                continue
+            if k == "short_name_si":
+                val = sinhala.short_si(self.f["name_si"].text().strip() or name_si)
+            w.setText(val or "")
+            w.setCursorPosition(0)
+            (self._si_auto.add if val else self._si_auto.discard)(k)
+            self._mark_si(k)
+
+    def _mark_si(self, k):
+        auto = k in self._si_auto
+        self.f[k].setStyleSheet(f"background: {theme.BANNER_INFO_BG};" if auto else "")
+        self.f[k].setToolTip("Written in Sinhala by the program from the English name – check it, then save"
+                             if auto else "")
 
     def _refresh_lists(self):
         if not self.pid:

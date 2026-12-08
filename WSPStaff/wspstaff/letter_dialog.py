@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QLabel,
 
 from . import letters, logic, pdf, theme
 from .dialogs import AppDialog, FormGrid, ask, error, info, open_file
-from .widgets import SETTINGS, Banner, DateField
+from .widgets import SETTINGS, Banner, DateField, DateLine
 
 DAY_BLANK_KEY = "letters/day_blank"
 
@@ -35,6 +35,17 @@ def _set(w, v: str):
     else:
         w.setText(v)
         w.setCursorPosition(0)
+
+
+def _choice_box() -> QComboBox:
+    """An editable drop-down that does not widen the form for long entries (the list still shows them in full)."""
+    w = QComboBox()
+    w.setEditable(True)
+    w.setInsertPolicy(QComboBox.NoInsert)
+    w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    w.setMinimumContentsLength(12)
+    w.view().setMinimumWidth(360)
+    return w
 
 
 class EmployeePicker(QComboBox):
@@ -111,13 +122,15 @@ class LetterDialog(AppDialog):
         sa = QScrollArea()
         sa.setWidgetResizable(True)
         sa.setFrameShape(QFrame.NoFrame)
+        sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)       # the boxes narrow rather than scroll sideways
         self.form_host = QWidget()
         self.form_lay = QVBoxLayout(self.form_host)
         self.form_lay.setContentsMargins(0, 0, 8, 0)
         sa.setWidget(self.form_host)
         self.body.addWidget(sa, 1)
         hint = QLabel("Values come from the staff record, the project, its Cabinet decision and the letter settings. "
-                      "Change any of them for this letter only. Anything left empty prints as “……………………”.")
+                      "Change any of them for this letter only. Anything left empty prints as “……………………”. "
+                      "Light blue boxes were written in Sinhala by the program: check the spelling.")
         hint.setObjectName("Muted")
         hint.setWordWrap(True)
         self.body.addWidget(hint)
@@ -214,6 +227,8 @@ class LetterDialog(AppDialog):
                   ("From the staff record and approvals", [n for n in names if n not in typed
                                                            and n not in letters.HEAD_KEYS]),
                   ("Letter head and signature", [n for n in names if n in letters.HEAD_KEYS and n not in typed])]
+        past = letters.past_values(self.db, [n for n in typed if not letters.is_date_field(n)
+                                             and n not in letters.MULTILINE])
         holder = QWidget()
         gl = FormGrid(2)
         for title, keys in groups:
@@ -228,19 +243,30 @@ class LetterDialog(AppDialog):
                     w.textChanged.connect(lambda k=k: self._changed(k))
                     gl.add(letters.label(k), w, span=2, tip=tip)
                 elif k in letters.CHOICES:
-                    w = QComboBox()
-                    w.setEditable(True)
-                    w.setInsertPolicy(QComboBox.NoInsert)
-                    w.addItems(letters.CHOICES[k])
+                    w = _choice_box()
+                    w.addItems(letters.CHOICES[k] + [x for x in past.get(k, []) if x not in letters.CHOICES[k]])
                     w.editTextChanged.connect(lambda _t, k=k: self._changed(k))
                     gl.add(letters.label(k), w, span=2 if k.endswith("_si") else 1, tip=tip)
+                elif letters.is_date_field(k):
+                    w = DateLine()                         # calendar button: pick the date instead of typing it
+                    w.textEdited.connect(lambda _t, k=k: self._changed(k))
+                    w.picked.connect(lambda _t, k=k: self._changed(k))
+                    gl.add(letters.label(k), w, tip=tip + " – pick it from the calendar at the right")
+                elif k in letters.STAFF_FIELDS or past.get(k):
+                    # answers typed in earlier letters (and the staff of the same project) are in the list
+                    w = _choice_box()
+                    w.addItems(past.get(k, []))
+                    w.editTextChanged.connect(lambda _t, k=k: self._changed(k))
+                    if k in letters.HINTS:
+                        w.lineEdit().setPlaceholderText(letters.HINTS[k])
+                    wide = k in ("subject", "project", "purpose") or k.endswith("_si") or k in letters.STAFF_FIELDS
+                    gl.add(letters.label(k), w, span=2 if wide else 1,
+                           tip=tip + " – choose from the list (earlier answers) or type")
                 else:
                     w = QLineEdit()
                     w.textEdited.connect(lambda _t, k=k: self._changed(k))
                     if k in letters.HINTS:
                         w.setPlaceholderText(letters.HINTS[k])
-                    elif letters.is_date_field(k):
-                        w.setPlaceholderText("e.g. 15 Jan 2027")
                     wide = k in ("subject", "project", "purpose") or k.endswith("_si")     # Sinhala names are long
                     gl.add(letters.label(k), w, span=2 if wide else 1, tip=tip)
                 self.fields[k] = w
@@ -281,7 +307,11 @@ class LetterDialog(AppDialog):
         w = self.fields[k]
         self._loading = True
         _set(w, v)
-        w.setStyleSheet("" if v else f"background: {theme.BANNER_WARN_BG};")
+        auto = bool(v) and k in getattr(self, "guessed", ()) and k not in self.edited
+        w.setStyleSheet("" if v and not auto else
+                        f"background: {theme.BANNER_INFO_BG};" if auto else f"background: {theme.BANNER_WARN_BG};")
+        w.setToolTip("Written in Sinhala by the program from the English record – check the spelling"
+                     if auto else f"{{{{{k}}}}} in the Word format")
         self._loading = False
 
     def _refill(self):
@@ -291,14 +321,30 @@ class LetterDialog(AppDialog):
         if emp:
             proj = self.db.get_project(emp.get("project_id"))
             self.ctx = letters.context(self.db, emp, proj, ext, self.main.user, self.letter_type)
+            guessed = set(filter(None, self.ctx.get(letters.GUESSED_KEY, "").split(",")))
             for k, v in letters.remembered(self.db, emp).items():
-                if not self.ctx.get(k):
+                if not self.ctx.get(k) or k in guessed:     # what an officer typed before beats the program's guess
                     self.ctx[k] = v
+                    guessed.discard(k)
+            self.guessed = guessed
         else:
+            self.guessed = set()
             self.ctx = letters.context(self.db, {"name": ""}, None, None, self.main.user, self.letter_type)
             for k in list(self.ctx):
                 if k not in letters.HEAD_KEYS and k not in ("today", "letter_date") and k not in letters.SUGGESTED:
                     self.ctx[k] = ""
+        staff = letters.staff_choices(self.db, emp or {}) if any(k in letters.STAFF_FIELDS for k in self.fields) else []
+        for k in letters.STAFF_FIELDS & set(self.fields):
+            w = self.fields[k]
+            if isinstance(w, QComboBox):           # the staff of this project first, then earlier answers
+                self._loading = True
+                keep = w.currentText()
+                old = [w.itemText(i) for i in range(w.count())]
+                w.clear()
+                w.addItems(staff + [x for x in old if x not in staff and x not in getattr(self, "_staff_items", [])])
+                w.setEditText(keep)
+                self._loading = False
+        self._staff_items = staff
         for k in self.fields:
             if k not in self.edited:
                 self._show(k, self.ctx.get(k, ""))

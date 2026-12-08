@@ -19,7 +19,7 @@ from .widgets import SETTINGS, Banner, DataTable, app_logo_pixmap, glyph_icon, i
 # ---------------------------------------------------------------------------
 class AppDialog(QDialog):
     def __init__(self, parent=None, title="", subtitle="", icon="doc", key=None, size=(760, 520),
-                 scroll=False, resizable=True):
+                 scroll=True, resizable=True):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setWindowIcon(glyph_icon(icon, theme.PRIMARY))
@@ -68,13 +68,18 @@ class AppDialog(QDialog):
         self.body = QVBoxLayout(body_host)
         self.body.setContentsMargins(22, 18, 22, 18)
         self.body.setSpacing(12)
+        # The body scrolls, so the window never has to be taller than the screen: the header and the buttons
+        # stay in view on a small or scaled-up screen (e.g. a 1366 × 768 laptop at 125 %).
         if scroll:
             sa = QScrollArea()
+            sa.setObjectName("DialogScroll")
             sa.setWidgetResizable(True)
             sa.setFrameShape(QFrame.NoFrame)
             sa.setWidget(body_host)
+            self.body_scroll = sa
             root.addWidget(sa, 1)
         else:
+            self.body_scroll = None
             root.addWidget(body_host, 1)
 
         # footer
@@ -114,8 +119,41 @@ class AppDialog(QDialog):
         return b
 
     # geometry: remembered per dialog, clamped to the screen, centred on the parent
+    def _screen_rect(self):
+        par = self.parentWidget()
+        scr = (par.window().screen() if par is not None else None) or self.screen() or QGuiApplication.primaryScreen()
+        return scr.availableGeometry()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.fit_to_screen()
+        # the title bar's height is only known once Windows has drawn the frame: check again straight after
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, self.fit_to_screen)
+
+    def fit_to_screen(self):
+        """Keep the whole window, title bar and buttons included, inside the screen's work area."""
+        if self.isMaximized() or self.isFullScreen():
+            return
+        scr = self._screen_rect()
+        fg, g = self.frameGeometry(), self.geometry()
+        extra_w, extra_h = max(fg.width() - g.width(), 0), max(fg.height() - g.height(), 0)
+        if not extra_h:
+            extra_h, extra_w = 32, 2                       # typical title bar and border before Windows draws them
+        max_w, max_h = scr.width() - extra_w, scr.height() - extra_h
+        if self.minimumWidth() > max_w or self.minimumHeight() > max_h:
+            self.setMinimumSize(min(self.minimumWidth(), max_w), min(self.minimumHeight(), max_h))
+        w, h = min(self.width(), max_w), min(self.height(), max_h)
+        if (w, h) != (self.width(), self.height()):
+            self.resize(w, h)
+        fg = self.frameGeometry()
+        x = max(scr.left(), min(fg.left(), scr.right() + 1 - fg.width()))
+        y = max(scr.top(), min(fg.top(), scr.bottom() + 1 - fg.height()))
+        if (x, y) != (fg.left(), fg.top()):
+            self.move(x, y)
+
     def _restore_geometry(self):
-        scr = (self.parentWidget().screen() if self.parentWidget() else QGuiApplication.primaryScreen()).availableGeometry()
+        scr = self._screen_rect()
         w, h = self._size
         if self.key:
             s = QSettings(*SETTINGS)
@@ -190,7 +228,9 @@ class MessageDialog(AppDialog):
 
     def _restore_center(self):
         par = self.parentWidget()
-        scr = QGuiApplication.primaryScreen().availableGeometry()
+        scr = self._screen_rect()
+        if self.height() > scr.height() - 40:
+            self.resize(self.width(), scr.height() - 40)
         c = par.window().frameGeometry().center() if par else scr.center()
         self.move(c.x() - self.width() // 2, c.y() - self.height() // 2)
 
@@ -268,6 +308,14 @@ class FormGrid(QGridLayout):
         lb.setContentsMargins(0, 8, 0, 0)
         self.addWidget(lb, r, 0, 1, self.cols * 2)
         self._n += self.cols
+
+
+# designations of the officers who use the program (any other can be typed)
+OFFICER_DESIGNATIONS = [
+    "Additional General Manager (Water Supply Projects)", "Deputy General Manager", "Assistant General Manager",
+    "Project Director", "Deputy Project Director", "Chief Engineer", "Engineer", "Chief Accountant", "Accountant",
+    "Human Resources Officer", "Management Assistant", "Development Officer", "Clerk", "Data Entry Operator",
+]
 
 
 def combo(items, editable=False, current=None, blank=True) -> QComboBox:
@@ -376,7 +424,7 @@ class FirstAdminDialog(AppDialog):
         g = FormGrid(1)
         self.username = g.add("User name", QLineEdit("admin"))
         self.full_name = g.add("Full name", QLineEdit())
-        self.designation = g.add("Designation", QLineEdit())
+        self.designation = g.add("Designation", combo(OFFICER_DESIGNATIONS, editable=True))
         self.pw1 = g.add("Password", QLineEdit())
         self.pw2 = g.add("Confirm password", QLineEdit())
         for w in (self.pw1, self.pw2):
@@ -398,7 +446,7 @@ class FirstAdminDialog(AppDialog):
             return
         try:
             self.db.save_user({"username": self.username.text(), "full_name": self.full_name.text().strip(),
-                               "designation": self.designation.text().strip(), "level": 5},
+                               "designation": self.designation.currentText().strip(), "level": 5},
                               self.pw1.text(), first_admin=True)
         except ValueError as e:
             self.err.setText(str(e))
@@ -491,7 +539,10 @@ class UserEditDialog(AppDialog):
         g = FormGrid(1)
         self.username = g.add("User name", QLineEdit(self.u.get("username") or ""))
         self.full_name = g.add("Full name", QLineEdit(self.u.get("full_name") or ""))
-        self.designation = g.add("Designation", QLineEdit(self.u.get("designation") or ""))
+        self.designation = g.add("Designation", combo(
+            OFFICER_DESIGNATIONS + [u["designation"] for u in self.db.list_users()
+                                    if u.get("designation") and u["designation"] not in OFFICER_DESIGNATIONS],
+            editable=True, current=self.u.get("designation")))
         self.level = g.add("Authority level", combo([(k, f"Level {k} – {v}") for k, v in logic.ROLES.items()],
                                                     current=self.u.get("level") or 1, blank=False))
         self.level_help = QLabel()
@@ -522,7 +573,7 @@ class UserEditDialog(AppDialog):
 
     def _save(self):
         data = {"id": self.u.get("id"), "username": self.username.text(), "full_name": self.full_name.text().strip(),
-                "designation": self.designation.text().strip(), "level": self.level.currentData(),
+                "designation": self.designation.currentText().strip(), "level": self.level.currentData(),
                 "active": self.active.isChecked(), "scope": self.scope.selected() if (self.level.currentData() or 1) < 5 else []}
         try:
             self.db.save_user(data, None if self.u else self.pw.text())

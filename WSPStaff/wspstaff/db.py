@@ -703,6 +703,40 @@ class Database:
                               "ORDER BY COUNT(*) DESC LIMIT 1", (designation,)).fetchone()
         return r[0] if r else None
 
+    def salary_scales(self) -> list[str]:
+        """Salary scales / codes already used (staff, contracts, extensions), then the PA circular 10/2025 codes."""
+        seen = []
+        for t in ("employees", "contracts", "extensions"):
+            for (v,) in self.conn.execute(f"SELECT DISTINCT salary_scale FROM {t} WHERE salary_scale IS NOT NULL AND "
+                                          "salary_scale<>''"):
+                if v.strip() and v.strip() not in seen:
+                    seen.append(v.strip())
+        seen.sort(key=str.lower)
+        try:
+            from . import circulars
+            seen += [c for c in circulars.salary_codes() if c not in seen]
+        except Exception:  # noqa: BLE001 – the circular text is optional
+            pass
+        return seen
+
+    def usual_terms(self, designation, project_id=None) -> dict:
+        """The salary scale and salary most often recorded for staff with this designation (the same project
+        first) – suggested for a new appointment so they need not be typed."""
+        out = {}
+        if not designation:
+            return out
+        for col in ("salary_scale", "current_salary", "salary"):
+            for where, args in ((" AND project_id=?", (project_id,)), ("", ())):
+                if where and not project_id:
+                    continue
+                r = self.conn.execute(f"SELECT {col} FROM employees WHERE designation=? COLLATE NOCASE AND deleted=0 "
+                                      f"AND {col} IS NOT NULL AND {col}<>''{where} GROUP BY {col} "
+                                      "ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1", (designation, *args)).fetchone()
+                if r:
+                    out[col] = r[0]
+                    break
+        return out
+
     def distinct(self, col: str, table="employees") -> list[str]:
         assert col.isidentifier() and table in ("employees", "projects", "cadre", "circulars")
         return [r[0] for r in self.conn.execute(

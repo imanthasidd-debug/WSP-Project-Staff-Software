@@ -132,11 +132,28 @@ HINTS = {"office_si": "e.g. කළමණාකරු (අම්පාර)", "reg
 # typed in the letter window, but the program suggests a value
 SUGGESTED = {"addressed_to", "leave_type", "reason_si", "leaving_reason", "report_by"}
 # offered in a drop-down list (any other text can be typed too)
+def _sinhala_region_choices():
+    from . import sinhala
+    return sinhala.region_choices()
+
+
+def _sinhala_office_choices():
+    from . import sinhala
+    return sorted(set(sinhala.office_choices()))
+
+
 CHOICES = {
     "reason_si": ["මණ්ඩලීය ස්ථිර පත්වීම් ලැබීම", "ඔබ සේවයෙන් ඉල්ලා අස්වීම", "ඔබගේ කොන්ත්‍රාත් කාලය අවසන් වීම"],
     "leaving_reason": ["Permanency", "Resignation", "End of contract", "End of the project", "Retirement"],
     "title_si": ["මයා", "මිය", "මෙනවිය"],
+    "region_si": _sinhala_region_choices(),
+    "office_si": _sinhala_office_choices(),
     "leave_type": ["Annual leave", "Casual leave", "No-pay leave", "Overseas leave"],
+    "purpose": ["Private visit", "Visiting family members", "Pilgrimage", "Medical treatment", "Higher studies",
+                "Training / workshop", "Official duty", "Employment"],
+    "country": ["India", "Maldives", "United Arab Emirates", "Qatar", "Saudi Arabia", "Kuwait", "Oman",
+                "Singapore", "Malaysia", "Thailand", "Japan", "South Korea", "China", "Australia", "New Zealand",
+                "United Kingdom", "Italy", "Germany", "France", "Canada", "United States of America"],
 }
 MULTILINE = {"body", "copies_to", "office_address", "addressed_to", "address", "projects_served"}
 # filled from the staff member's earlier letters when the records do not have them
@@ -147,7 +164,8 @@ REMEMBER = {"name_si", "designation_si", "address", "project_si", "project_short
 SHARED = {"office_si": ("project_id", "work_place"), "region_si": ("project_id",)}
 # worked out from other fields; the letter window recalculates them until the officer types over them
 DERIVED_FROM = {"last_day": ("service_end",), "projects_served": ("project", "service_from", "service_end"),
-                "current_end": ("from_date",)}
+                "current_end": ("from_date",), "leave_days": ("leave_from", "leave_to"),
+                "report_back": ("leave_to",)}
 HEAD_KEYS = {"office_name", "office_sub", "office_address", "signatory_name", "signatory_designation",
              "signatory_for", "copies_to", "prepared_by", "signatory_name_si", "signatory_designation_si",
              "gm_name_si", "gm_designation_si"}
@@ -220,6 +238,17 @@ def derive(name: str, values: dict) -> str:
     if name == "current_end":                      # the present contract ends the day before the extension starts
         d = logic.to_date(values.get("from_date"))
         return logic.fmt_date(d - timedelta(days=1)) if d else ""
+    if name == "leave_days":                       # calendar days, both ends counted
+        a, b = logic.to_date(values.get("leave_from")), logic.to_date(values.get("leave_to"))
+        return str((b - a).days + 1) if a and b and b >= a else ""
+    if name == "report_back":                      # the first Monday–Friday after the leave
+        d = logic.to_date(values.get("leave_to"))
+        if not d:
+            return ""
+        d += timedelta(days=1)
+        while d.weekday() >= 5:
+            d += timedelta(days=1)
+        return logic.fmt_date(d)
     if name == "projects_served":
         project = (values.get("project") or "").strip()
         a, b = format_date(values.get("service_from"), "dmy"), format_date(values.get("service_end"), "dmy")
@@ -280,6 +309,7 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
     end_letters = [r for r in issued if r.get("letter_type") == "End of service letter"]
     sal = (ext or {}).get("salary") or emp.get("current_salary") or emp.get("salary")
     status = emp.get("status") or ""
+    guess = sinhala_guesses(db, emp, project or {})
     v = {
         "today": f(date.today()), "letter_date": f(date.today()),
         "title": emp.get("title") or ("Ms." if female else "Mr."), "name": emp.get("name"),
@@ -309,11 +339,14 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
         "report_by": f(frm) if letter_type == "Appointment letter" else None,
         "mobile": emp.get("mobile"), "email": emp.get("email"), "project_director": project.get("director"),
         "extension_ref": (ext or {}).get("ref_no"), "cabinet_until": f((cab or {}).get("approved_until")),
-        # Sinhala letters
-        "name_si": emp.get("name_si"), "title_si": title_si(emp),
-        "designation_si": emp.get("designation_si") or db.sinhala_designation(emp.get("designation")),
+        # Sinhala letters (written by the program from the English record where the record has none)
+        "name_si": emp.get("name_si") or guess["name_si"], "title_si": title_si(emp),
+        "designation_si": emp.get("designation_si") or db.sinhala_designation(emp.get("designation"))
+        or guess["designation_si"],
         "address": emp.get("address"),
-        "project_si": project.get("name_si"), "project_short_si": project.get("short_name_si") or project.get("name_si"),
+        "project_si": project.get("name_si") or guess["project_si"],
+        "project_short_si": project.get("short_name_si") or guess["project_short_si"] or project.get("name_si"),
+        "region_si": guess["region_si"], "office_si": guess["office_si"],
         "signatory_name_si": st["letter_signatory_name_si"],
         "signatory_designation_si": st["letter_signatory_designation_si"],
         "gm_name_si": st["letter_gm_name_si"], "gm_designation_si": st["letter_gm_designation_si"],
@@ -330,7 +363,24 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
     v = {k: ("" if x is None else str(x)) for k, x in v.items()}
     for k in DERIVED_FROM:
         v[k] = v.get(k) or derive(k, v)
+    # which values are the program's own Sinhala (shown for checking; a value typed before wins over them)
+    v[GUESSED_KEY] = ",".join(k for k in guess if guess[k] and v.get(k) == guess[k])
     return v
+
+
+GUESSED_KEY = "_guessed"
+
+
+def sinhala_guesses(db, emp: dict, project: dict) -> dict:
+    from . import sinhala
+    proj_si = None if project.get("name_si") else sinhala.project_si(project.get("name"))
+    where = (emp.get("work_place"), project.get("name"), project.get("short_name"))
+    return {"name_si": None if emp.get("name_si") else sinhala.name_si(emp.get("name")),
+            "designation_si": None if emp.get("designation_si") else sinhala.designation_si(emp.get("designation")),
+            "project_si": proj_si,
+            "project_short_si": None if project.get("short_name_si") else
+            sinhala.short_si(project.get("name_si") or proj_si),
+            "region_si": sinhala.region_si(*where), "office_si": sinhala.office_si(*where)}
 
 
 def remembered(db, emp: dict) -> dict:
@@ -340,9 +390,10 @@ def remembered(db, emp: dict) -> dict:
 
     def fields(r):
         try:
-            return json.loads(r.get("fields") or "{}") or {}
+            v = json.loads(r.get("fields") or "{}") or {}
         except ValueError:
             return {}
+        return v if isinstance(v, dict) else {}
     mem = {}
     eid = emp.get("id")
     if not eid:
@@ -372,6 +423,47 @@ def remembered(db, emp: dict) -> dict:
             if not want:
                 break
     return mem
+
+
+def past_values(db, keys, limit: int = 15) -> dict:
+    """For each field, what was typed in earlier letters (any staff member), most used first – offered in the
+    field's drop-down list so the same answer need not be typed again."""
+    import json
+    from collections import Counter
+    keys = set(keys)
+    seen = {k: Counter() for k in keys}
+    for r in db.list_letters()[:600]:
+        try:
+            vals = json.loads(r.get("fields") or "{}") or {}
+        except ValueError:
+            continue
+        if not isinstance(vals, dict):
+            continue
+        for k, v in vals.items():
+            if k in keys and isinstance(v, str) and v.strip() and v != BLANK and "\n" not in v and len(v) <= 160:
+                seen[k][v.strip()] += 1
+    return {k: [v for v, _n in c.most_common(limit)] for k, c in seen.items() if c}
+
+
+def staff_choices(db, emp: dict, limit: int = 60) -> list[str]:
+    """Other active staff of the same project, as 'Mr. A.B. Perera, Engineering Assistant' – for the officer who
+    covers the duties and the like."""
+    out = []
+    pid = emp.get("project_id")
+    for e in db.list_employees():
+        if e.get("id") == emp.get("id") or (e.get("status") or "Active") != "Active":
+            continue
+        if pid and e.get("project_id") != pid:
+            continue
+        nm = " ".join(x for x in (e.get("title"), e.get("name")) if x)
+        out.append(f"{nm}, {e['designation']}" if e.get("designation") else nm)
+        if len(out) >= limit:
+            break
+    return sorted(out, key=lambda x: x.split(" ", 1)[-1].lower())
+
+
+# fields whose drop-down lists the staff of the same project
+STAFF_FIELDS = {"covering_officer", "acting_officer", "handing_over_to"}
 
 
 def next_letter_no(db, letter_type: str) -> str:

@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date
 
 from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPropertyAnimation, QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
                                QMenu, QPushButton, QSplashScreen, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
@@ -20,7 +20,7 @@ from .runtime import LOG
 from .widgets import SETTINGS, Toast, app_logo_pixmap, glyph_icon, icon_button, splash_pixmap
 
 PAGES = [  # key, label, icon, subtitle, section
-    ("dashboard", "Dashboard", "dashboard", "Contracts, approvals and staff at a glance", "OVERVIEW"),
+    ("dashboard", "My work", "check", "What needs doing now – open it and finish it", "WORK"),
     ("staff", "Staff Register", "people", "Every project staff member – search, filter, open and extend", "STAFF"),
     ("extensions", "Contract Extensions", "contract", "Prepare, recommend, approve and issue contract extensions", "STAFF"),
     ("projects", "Projects & Cadre", "project", "Cost centres, project periods, Cabinet decisions and approved cadre", "STAFF"),
@@ -47,7 +47,9 @@ class MainWindow(QMainWindow):
         self.rebuilding = False
         self.setWindowTitle(f"{theme.APP_NAME} · {theme.ORG_SHORT}")
         self.setWindowIcon(QIcon(app_logo_pixmap(256)))
-        self.setMinimumSize(1180, 700)
+        # small enough for a 1366 × 768 laptop at 125 % display scaling (about 1090 × 580 usable)
+        scr = QGuiApplication.primaryScreen().availableGeometry()
+        self.setMinimumSize(min(980, scr.width()), min(560, scr.height() - 40))
         self.projects_all, self.projects, self.employees_all, self.employees = [], {}, [], []
         self.extensions, self.cabinet, self.cadre, self.circulars = [], [], [], []
         self.rules = dict(logic.DEFAULT_RULES)
@@ -69,7 +71,6 @@ class MainWindow(QMainWindow):
         cl.addWidget(self.stack, 1)
         h.addWidget(content, 1)
 
-        from .pages.dashboard import DashboardPage
         from .pages.extensions import ExtensionsPage
         from .pages.letters import LettersPage
         from .pages.library import LibraryPage
@@ -77,7 +78,8 @@ class MainWindow(QMainWindow):
         from .pages.reports import ReportsPage
         from .pages.settings import SettingsPage
         from .pages.staff import StaffPage
-        classes = {"dashboard": DashboardPage, "staff": StaffPage, "extensions": ExtensionsPage,
+        from .pages.work import WorkPage
+        classes = {"dashboard": WorkPage, "staff": StaffPage, "extensions": ExtensionsPage,
                    "projects": ProjectsPage, "library": LibraryPage, "letters": LettersPage, "reports": ReportsPage,
                    "settings": SettingsPage}
         self.pages = {}

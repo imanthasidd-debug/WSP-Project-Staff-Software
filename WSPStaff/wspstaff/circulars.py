@@ -310,6 +310,23 @@ def load_all(path: str | None = None) -> list:
 
 
 # ---------------------------------------------------------------------------------------------- search
+_CODES = None
+
+
+def salary_codes() -> list:
+    """The salary codes of PA circular 10/2025 (MN 1-2025, PL 2-2025 …), for the salary scale drop-downs."""
+    global _CODES
+    if _CODES is None:
+        found = set()
+        try:
+            with open(os.path.join(folder(), "pa_10_2025.txt"), encoding="utf-8") as fh:
+                found = set(re.findall(r"\b([A-Z]{1,4}) ?(\d{1,2})-(2025)\b", fh.read()))
+        except OSError:
+            pass
+        _CODES = [f"{a} {n}-{y}" for a, n, y in sorted(found, key=lambda t: (t[0], int(t[1])))]
+    return _CODES
+
+
 def norm(s: str) -> str:
     """Lower case, one kind of quote and dash, no thousands separators, single spaces."""
     s = s.lower().replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')

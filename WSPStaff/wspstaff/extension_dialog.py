@@ -18,6 +18,23 @@ from .dialogs import (AppDialog, DocumentsPanel, FormGrid, TextPromptDialog, ask
 from .widgets import Banner, DataTable, DateField
 
 ICON_OK, ICON_WARN, ICON_ERR = "✔", "⚠", "✖"
+# the usual reasons, offered in a drop-down so the justification need not be typed
+JUSTIFICATIONS = [
+    "The project work is in progress and the services of the officer are needed until it is completed.",
+    "The officer supervises construction contracts that are still in progress.",
+    "The officer's performance is satisfactory and there is no replacement for the post.",
+    "The officer is needed for the operation and maintenance of the completed schemes until they are handed over.",
+    "The officer is needed until the end of the defects liability period of the contracts.",
+    "The officer is needed for the financial closing and final accounts of the project.",
+]
+
+
+def justification_choices(db) -> list:
+    """The usual reasons, then the justifications written for earlier requests (most used first)."""
+    past = [r[0] for r in db.conn.execute(
+        "SELECT justification FROM extensions WHERE justification IS NOT NULL AND justification<>'' "
+        "GROUP BY justification ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 20")]
+    return JUSTIFICATIONS + [j for j in past if j not in JUSTIFICATIONS]
 
 
 def _cabinet_options(main, project_id):
@@ -103,7 +120,7 @@ class ExtensionDialog(AppDialog):
         g.add("", self.period_lbl, span=2)
         g.section("Terms")
         self.f_salary = g.add("Monthly salary (Rs.)", QLineEdit())
-        self.f_scale = g.add("Salary scale / code", QLineEdit())
+        self.f_scale = g.add("Salary scale / code", combo(self.db.salary_scales(), editable=True))
         self.f_perf = g.add("Performance", combo(logic.PERFORMANCE, blank=False))
         self.f_batch = g.add("Batch", QLineEdit())
         self.f_batch.setReadOnly(True)
@@ -116,8 +133,13 @@ class ExtensionDialog(AppDialog):
         self.f_circ.setMaximumHeight(120)
         g.add("Circulars", self.f_circ, span=2)
         g.section("Justification")
+        self.f_just_pick = combo([(j, j) for j in justification_choices(self.db)])
+        self.f_just_pick.setItemText(0, "Add a usual reason…")
+        self.f_just_pick.activated.connect(self._pick_just)
+        g.add("Usual reasons", self.f_just_pick, span=2,
+              tip="Choose a reason to add it to the justification – edit the text afterwards if needed")
         self.f_just = QPlainTextEdit()
-        self.f_just.setPlaceholderText("Why the extension is needed – ongoing work, project progress, no replacement…")
+        self.f_just.setPlaceholderText("Choose usual reasons above, or write why the extension is needed")
         self.f_just.setMinimumHeight(80)
         g.add("Justification", self.f_just, span=2)
         ll.addLayout(g)
@@ -223,7 +245,7 @@ class ExtensionDialog(AppDialog):
             self.f_end.set_value(en)
             self.period_lbl.setText(f"Suggested: {why}.")
             self.f_salary.setText(logic.fmt_money(e["current_salary"]) if e.get("current_salary") else "")
-            self.f_scale.setText(e.get("salary_scale") or "")
+            set_combo(self.f_scale, e.get("salary_scale"))
             set_combo(self.f_perf, "Not evaluated")
             set_combo(self.f_cab, _default_cabinet(self.main, pid))
             self.f_batch.clear()
@@ -232,7 +254,7 @@ class ExtensionDialog(AppDialog):
             self.f_start.set_value(x.get("start_date"))
             self.f_end.set_value(x.get("end_date"))
             self.f_salary.setText(logic.fmt_money(x["salary"]) if x.get("salary") else "")
-            self.f_scale.setText(x.get("salary_scale") or "")
+            set_combo(self.f_scale, x.get("salary_scale"))
             set_combo(self.f_perf, x.get("performance") or "Not evaluated")
             set_combo(self.f_cab, x.get("cabinet_id"))
             self.f_batch.setText(x.get("batch_ref") or "")
@@ -246,9 +268,10 @@ class ExtensionDialog(AppDialog):
         ro = not self.editable
         for w in (self.f_start, self.f_end):
             w.set_read_only(ro)
-        for w in (self.f_salary, self.f_scale):
-            w.setReadOnly(ro)
+        self.f_salary.setReadOnly(ro)
+        self.f_scale.setEnabled(not ro)
         self.f_just.setReadOnly(ro)
+        self.f_just_pick.setVisible(not ro)
         for w in (self.f_perf, self.f_cab):
             w.setEnabled(not ro)
         self.f_circ.setEnabled(not ro)
@@ -288,7 +311,7 @@ class ExtensionDialog(AppDialog):
             if it.data(Qt.UserRole) and it.checkState() == Qt.Checked:
                 circ.append(str(it.data(Qt.UserRole)))
         return {"start_date": self.f_start.value(), "end_date": self.f_end.value(),
-                "salary": logic.to_num(self.f_salary.text()), "salary_scale": self.f_scale.text().strip() or None,
+                "salary": logic.to_num(self.f_salary.text()), "salary_scale": self.f_scale.currentText().strip() or None,
                 "performance": self.f_perf.currentData(), "cabinet_id": self.f_cab.currentData(),
                 "circular_ids": ",".join(circ) or None, "justification": self.f_just.toPlainText().strip() or None}
 
@@ -445,6 +468,16 @@ class ExtensionDialog(AppDialog):
         b = self.action_btns["letter"]
         m.exec(b.mapToGlobal(b.rect().topLeft()) if b.isVisible() else self.mapToGlobal(self.rect().center()))
 
+    def _pick_just(self, i):
+        reason = self.f_just_pick.itemData(i)
+        self.f_just_pick.setCurrentIndex(0)
+        if not reason:
+            return
+        cur = self.f_just.toPlainText().strip()
+        if reason in cur:
+            return
+        self.f_just.setPlainText(f"{cur} {reason}".strip())
+
     def _letter_from_format(self):
         res = self.main.open_letter(self.employee_id, "Contract extension letter", self.ext_id)
         if res:
@@ -522,8 +555,10 @@ class BulkExtensionDialog(AppDialog):
         self.cap = g.add("", QLabel("Periods stop at the project closing date and the age limit (see Data & Settings "
                                     "→ Rules)."), span=2)
         self.cap.setObjectName("Muted")
-        self.just = g.add("Justification", QLineEdit(), span=3)
-        self.just.setPlaceholderText("Common justification for the batch (each request can be edited later)")
+        self.just = g.add("Justification", combo(justification_choices(main.db), editable=True), span=3,
+                          tip="Common justification for the batch – choose a usual reason or type "
+                              "(each request can be edited later)")
+        self.just.lineEdit().setPlaceholderText("Choose a usual reason or type (each request can be edited later)")
         self.body.addLayout(g)
         if self.skipped:
             b = Banner("warn")
@@ -621,7 +656,7 @@ class BulkExtensionDialog(AppDialog):
                     "employee_id": r["id"], "start_date": r["_from"], "end_date": r["_to"],
                     "salary": r.get("current_salary"), "salary_scale": r.get("salary_scale"),
                     "performance": self.perf.currentData(), "cabinet_id": _default_cabinet(self.main, r.get("project_id")),
-                    "justification": self.just.text().strip() or None, "batch_ref": batch, "warnings": warns})
+                    "justification": self.just.currentText().strip() or None, "batch_ref": batch, "warnings": warns})
                 if submit:
                     self.db.act_extension(xid, "submit", "Batch submission" if batch else "")
                 made.append(r["name"])

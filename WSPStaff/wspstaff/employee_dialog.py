@@ -39,6 +39,7 @@ class EmployeeDialog(AppDialog):
         super().__init__(main, "New appointment", "", icon="addperson" if emp_id is None else "person",
                          key="employee", size=(1060, 780))
         self.main, self.db = main, main.db
+        self._loading = False
         self.nav_ids = list(nav_ids or [])
         self.emp_id = emp_id
         self.emp = {}
@@ -110,19 +111,26 @@ class EmployeeDialog(AppDialog):
         f["dob"] = g.add("Date of birth", DateField())
         f["gender"] = g.add("Gender", combo(GENDERS))
         f["nic"].textChanged.connect(self._nic_changed)
+        self._si_auto = set()                  # Sinhala fields the program wrote (rewritten when the English changes)
+        f["name"].textEdited.connect(lambda _t: self._auto_si("name_si"))
+        f["name_si"].textEdited.connect(lambda _t: self._si_typed("name_si"))
 
         g.section("Appointment")
         f["designation"] = g.add("Designation *", combo(self.db.distinct("designation"), editable=True))
         f["designation_si"] = g.add("Designation in Sinhala", combo(self.db.distinct("designation_si"), editable=True),
                                     tip="For the Sinhala letters, e.g. ලිපිකරු/ය.ලේඛක. If it is left empty, the letters "
                                         "use the Sinhala designation given to other staff with the same designation.")
+        f["designation"].editTextChanged.connect(lambda _t: self._auto_si("designation_si"))
+        f["designation_si"].lineEdit().textEdited.connect(lambda _t: self._si_typed("designation_si"))
         f["project_id"] = g.add("Cost centre / project *", combo(
             [(p["id"], f"{p.get('cost_centre') or ''} – {p['name']}".strip(" –")) for p in m.visible_projects()]))
         f["work_place"] = g.add("Current work place", combo(self.db.distinct("work_place"), editable=True))
         f["pmu_om"] = g.add("PMU / O&M", combo(logic.PMU_OM))
         f["appointment_basis"] = g.add("Appointment basis", combo(logic.APPOINTMENT_BASIS, editable=True))
         f["personal_file_no"] = g.add("Personal file No.", QLineEdit())
-        f["salary_scale"] = g.add("Salary scale / code", QLineEdit())
+        f["salary_scale"] = g.add("Salary scale / code", combo(self.db.salary_scales(), editable=True),
+                                  tip="Choose from the list (scales already used, then the PA circular 10/2025 codes) "
+                                      "or type")
         f["salary"] = g.add("Salary at recruitment (Rs.)", QLineEdit())
         f["current_salary"] = g.add("Present salary (Rs.)", QLineEdit())
         f["appointment_date"] = g.add("Appointment date", DateField())
@@ -131,6 +139,10 @@ class EmployeeDialog(AppDialog):
                                   tip="Changes automatically when an extension is approved or a contract record is "
                                       "added in the Contracts tab.")
         f["project_id"].currentIndexChanged.connect(self._suggest_first_end)
+        # a new appointment: the usual salary scale / salary for the designation and the usual work place for the
+        # project are filled in, so they need not be typed
+        f["designation"].currentTextChanged.connect(lambda _t: self._suggest_terms())
+        f["project_id"].currentIndexChanged.connect(lambda _i: self._suggest_terms())
         lay.addLayout(g)
 
         # first contract – new appointments only
@@ -158,7 +170,7 @@ class EmployeeDialog(AppDialog):
         g.section("Status")
         f["status"] = g.add("Status", combo(logic.EMP_STATUSES, blank=False))
         f["status_date"] = g.add("Status date", DateField())
-        f["status_note"] = g.add("Status note", QLineEdit(), span=2)
+        f["status_note"] = g.add("Status note", combo(self.db.distinct("status_note"), editable=True), span=2)
         g.section("Contact and other details")
         f["mobile"] = g.add("Mobile", QLineEdit())
         f["email"] = g.add("E-mail", QLineEdit())
@@ -334,6 +346,10 @@ class EmployeeDialog(AppDialog):
         ro = not self.can_edit
         for k, w in f.items():
             _ro_line(w, ro)
+        self._si_auto.clear()
+        if self.can_edit:                      # empty Sinhala name / designation: show the program's version
+            self._auto_si("name_si")
+            self._auto_si("designation_si")
         self._original = self._collect()
         self._nic_changed()
         # tabs other than profile need a saved record
@@ -510,6 +526,64 @@ class EmployeeDialog(AppDialog):
             self._fc_auto_end = end.isoformat()
         self.fc_hint.setText(f"Suggested: until {logic.fmt_date(end)} ({why})."
                              + (f" Project closes {logic.fmt_date(p['closing_date'])}." if p.get("closing_date") else ""))
+
+    def _suggest_terms(self):
+        if self._loading or self.emp_id or not self.can_edit:
+            return
+        f = self.f
+        pid = combo_value(f["project_id"])
+        terms = self.db.usual_terms(f["designation"].currentText().strip(), pid)
+        if not f["salary_scale"].currentText().strip() and terms.get("salary_scale"):
+            set_combo(f["salary_scale"], terms["salary_scale"])
+        pay = terms.get("current_salary") or terms.get("salary")
+        for k in ("salary", "current_salary"):
+            if pay and not f[k].text().strip():
+                f[k].setText(logic.fmt_money(pay))
+                f[k].setToolTip("Filled in from other staff with the same designation – check it")
+        if pid and not f["work_place"].currentText().strip():
+            r = self.db.conn.execute("SELECT work_place FROM employees WHERE project_id=? AND deleted=0 AND "
+                                     "work_place IS NOT NULL AND work_place<>'' GROUP BY work_place "
+                                     "ORDER BY COUNT(*) DESC LIMIT 1", (pid,)).fetchone()
+            if r:
+                set_combo(f["work_place"], r[0])
+
+    # ------------------------------------------------------------------ Sinhala written by the program
+    def _auto_si(self, key):
+        if self._loading:
+            return
+        from . import sinhala
+        w = self.f[key]
+        cur = (w.currentText() if isinstance(w, QComboBox) else w.text()).strip()
+        if cur and key not in self._si_auto:
+            return                             # typed or saved by an officer: leave it
+        if key == "name_si":
+            val = sinhala.name_si(self.f["name"].text())
+        else:
+            d = self.f["designation"].currentText()
+            val = self.db.sinhala_designation(d) or sinhala.designation_si(d)
+        self._loading = True
+        if isinstance(w, QComboBox):
+            w.setEditText(val or "")
+        else:
+            w.setText(val or "")
+            w.setCursorPosition(0)
+        self._loading = False
+        if val:
+            self._si_auto.add(key)
+        else:
+            self._si_auto.discard(key)
+        self._mark_si(key)
+
+    def _si_typed(self, key):
+        self._si_auto.discard(key)
+        self._mark_si(key)
+
+    def _mark_si(self, key):
+        w = self.f[key]
+        auto = key in self._si_auto
+        w.setStyleSheet(f"background: {theme.BANNER_INFO_BG};" if auto else "")
+        w.setToolTip("Written in Sinhala by the program from the English – check the spelling, then save"
+                     if auto else "")
 
     def _collect(self) -> dict:
         d = {}
@@ -780,11 +854,14 @@ class ContractDialog(AppDialog):
         self.end = g.add("To", DateField())
         self.end.set_value(r.get("end_date"))
         self.salary = g.add("Salary (Rs.)", QLineEdit(logic.fmt_money(r["salary"]) if r.get("salary") else ""))
-        self.scale = g.add("Salary scale", QLineEdit(r.get("salary_scale") or ""))
+        self.scale = g.add("Salary scale", combo(self.db.salary_scales(), editable=True, current=r.get("salary_scale")))
         self.letter_no = g.add("Letter No.", QLineEdit(r.get("letter_no") or ""))
         self.letter_date = g.add("Letter date", DateField())
         self.letter_date.set_value(r.get("letter_date"))
-        self.approval = g.add("Approval reference", QLineEdit(r.get("approval_ref") or ""), span=2)
+        refs = [x[0] for x in self.db.conn.execute(
+            "SELECT approval_ref FROM contracts WHERE approval_ref IS NOT NULL AND approval_ref<>'' "
+            "GROUP BY approval_ref ORDER BY MAX(id) DESC LIMIT 30")]
+        self.approval = g.add("Approval reference", combo(refs, editable=True, current=r.get("approval_ref")), span=2)
         self.notes = g.add("Notes", QLineEdit(r.get("notes") or ""), span=2)
         self.update_end = g.add("", QCheckBox("Update 'Contract valid until' to the latest contract end"), span=2)
         self.update_end.setChecked(True)
@@ -803,8 +880,8 @@ class ContractDialog(AppDialog):
             return
         data = {"id": self.row.get("id"), "employee_id": self.employee_id, "kind": combo_value(self.kind),
                 "start_date": self.start.value(), "end_date": self.end.value(), "salary": self.salary.text(),
-                "salary_scale": self.scale.text(), "letter_no": self.letter_no.text(),
-                "letter_date": self.letter_date.value(), "approval_ref": self.approval.text(),
+                "salary_scale": self.scale.currentText().strip(), "letter_no": self.letter_no.text(),
+                "letter_date": self.letter_date.value(), "approval_ref": self.approval.currentText().strip(),
                 "notes": self.notes.text(), "extension_id": self.row.get("extension_id")}
         try:
             self.db.add_contract(data, update_employee=self.update_end.isChecked())

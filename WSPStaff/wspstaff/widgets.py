@@ -9,10 +9,10 @@ from PySide6.QtCore import (QAbstractTableModel, QDate, QEvent, QModelIndex, QPo
                             QRectF, QSettings, QSize, QSortFilterProxyModel, Qt, QTimer, Signal)
 from PySide6.QtGui import (QColor, QFont, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QShortcut)
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDateEdit, QFrame,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCalendarWidget, QCheckBox, QDateEdit, QFrame,
                                QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QHBoxLayout, QHeaderView,
-                               QLabel, QMenu, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate, QTableView,
-                               QToolButton, QToolTip, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
+                               QTableView, QToolButton, QToolTip, QVBoxLayout, QWidget, QWidgetAction)
 
 from . import logic, theme
 
@@ -1020,6 +1020,41 @@ class DateField(QWidget):
         if q == BLANK_DATE:
             return None
         return date(q.year(), q.month(), q.day()).isoformat()
+
+
+class DateLine(QLineEdit):
+    """A text box for a date written in a letter: the calendar button at the right picks the date, so nothing
+    needs typing (any wording can still be typed). `picked` is emitted when a date is chosen."""
+    picked = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setPlaceholderText("Pick from the calendar →")
+        act = self.addAction(glyph_icon("calendar", theme.LINK, 32), QLineEdit.TrailingPosition)
+        act.setToolTip("Pick the date from a calendar")
+        act.triggered.connect(self.pop_calendar)
+
+    def pop_calendar(self):
+        menu = QMenu(self)
+        cal = QCalendarWidget()
+        cal.setGridVisible(False)
+        cal.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+        d = logic.to_date(self.text())
+        if d:
+            cal.setSelectedDate(QDate(d.year, d.month, d.day))
+        wa = QWidgetAction(menu)
+        wa.setDefaultWidget(cal)
+        menu.addAction(wa)
+
+        def chosen(q):
+            txt = logic.fmt_date(date(q.year(), q.month(), q.day()))
+            self.setText(txt)
+            self.setCursorPosition(0)
+            menu.close()
+            self.picked.emit(txt)
+        cal.clicked.connect(chosen)
+        cal.activated.connect(chosen)
+        menu.exec(self.mapToGlobal(self.rect().bottomLeft()))
 
 
 def scroll_page(margins=(24, 8, 24, 24), spacing=16):
