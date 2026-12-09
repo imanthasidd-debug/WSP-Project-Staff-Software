@@ -294,11 +294,13 @@ class FormatDialog(AppDialog):
         w = QWidget()
         w.setLayout(fh)
         fh.setContentsMargins(0, 0, 0, 0)
-        g.add("Word file", w)
+        g.add("Word file", w, required=not row)
         self.f_active = g.add("", QCheckBox("Use this format for new letters"))
         self.f_active.setChecked(bool((row or {}).get("active", 1)))
         self.f_notes = g.add("Notes", QLineEdit((row or {}).get("notes") or ""))
         self.body.addLayout(g)
+        if not row:
+            self.guide.track(w, "Word file", rule=lambda: bool(self.src))
         self.found = label("", "Muted")
         self.body.addWidget(self.found)
         self.body.addStretch(1)
@@ -313,6 +315,7 @@ class FormatDialog(AppDialog):
             return
         self.src = path
         self.f_file.setText(os.path.basename(path))
+        self.guide.later()
         if not self.f_name.text().strip():
             self.f_name.setText(os.path.splitext(os.path.basename(path))[0])
         self._show_fields(path)
@@ -333,8 +336,7 @@ class FormatDialog(AppDialog):
                            + (f"<br>Typed in the letter window: <b>{', '.join(other)}</b>." if other else ""))
 
     def _save(self):
-        if not self.row and not self.src:
-            info(self, "Word file", "Choose the Word (.docx) file of the format.", kind="warning")
+        if not self.guide.require():
             return
         data = {"id": (self.row or {}).get("id"), "letter_type": self.f_type.currentData(),
                 "name": self.f_name.text().strip() or os.path.basename(self.src or ""),

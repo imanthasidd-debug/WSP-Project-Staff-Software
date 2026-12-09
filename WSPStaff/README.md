@@ -122,6 +122,15 @@ are hidden when the menu is narrowed.
 
 ### Working in the windows
 
+- **Boxes to fill in.** Every window shows which boxes still need you:
+  - **Amber** box and label: required and still empty. The label of a box that is always required ends in `*`.
+  - **Light blue** box: the program filled it in (for example Sinhala written from the English record, or an
+    amount worked out for a letter). Check it; it turns white once you change it.
+  - **The strip above the buttons** lists what is still to fill in and what to check. Click a name in it to go
+    straight to that box, even on another tab or further down the window. When nothing is missing it says
+    **Everything needed is filled in**.
+  - If you click **Save** (or **Issue letter**) with a required box empty, the program says which boxes are
+    missing and takes you to the first one.
 - **Mouse wheel.** Turning the wheel scrolls the page, also when the pointer is over a drop-down list, a date or a
   number: their values change only when you click them (or use the keyboard), so a value cannot change by
   accident while you scroll a form.
@@ -238,6 +247,14 @@ register** and can still be opened.
 
 Then choose the staff member. The program fills in everything it knows from the staff record, the contracts, the
 project, its Cabinet decision and the letter settings. Anything it does not know becomes a box for you to fill in.
+Until a staff member is chosen, only **Staff member** is marked. After that:
+- the boxes still to fill in for this letter are **amber**, and those the program filled in for you to check
+  are **light blue**;
+- each group's heading counts them, for example *To fill in for this letter – 2 to fill in*;
+- the strip above the buttons lists them; click a name to go to the box.
+
+Boxes marked *(optional)* may stay empty. If you issue the letter with an amber box empty, the program asks first,
+because an empty box prints as "……………………"; choose **Fill them in** to go back to the first one.
 Check the letter with one of these buttons:
 - **Preview PDF** shows the filled-in letter as a PDF, exactly as it will print.
 - **Save as PDF…** saves that PDF, for example to e-mail it.

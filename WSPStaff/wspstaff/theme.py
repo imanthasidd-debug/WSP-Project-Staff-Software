@@ -11,7 +11,7 @@ APP_ID = "NWSDB.WSPStaff.1"           # Windows AppUserModelID – must match in
 APP_TAGLINE = "Project staff, contract extensions and approvals"
 ORG_NAME = "National Water Supply & Drainage Board"
 ORG_SHORT = "NWSDB"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 # shown in Data & Settings → About only
 CREDITS = ("Developed by Eng. Imantha Dilshan as advised by the Deputy General Manager (DC), "
            "Eng. Lasantha Rupasinghe.")
@@ -42,6 +42,8 @@ LIGHT = dict(
     INPUT_DIS="#F4F6F9", ZEBRA="#F8FBFD", KPI_NAVY="#12305A", SHADOW_ALPHA=28,
     BANNER_WARN_BG="#FFF7ED", BANNER_WARN_BORDER="#FDBA74", BANNER_INFO_BG="#ECFEFF",
     BANNER_INFO_BORDER="#67E8F9", AXIS="#CBD5E1",
+    # boxes still to fill in (amber) – see fill.py
+    FILL_NEED_BG="#FFF3D6", FILL_NEED_LINE="#F0A20B", FILL_NEED_TEXT="#B45309",
     # liquid glass: frosted panels over a soft coloured backdrop
     GLASS="rgba(255,255,255,0.62)", GLASS_TOP="rgba(255,255,255,0.86)", GLASS_2="rgba(255,255,255,0.40)",
     GLASS_EDGE="rgba(255,255,255,0.95)", GLASS_LINE="rgba(20,50,90,0.10)", GLASS_INPUT="rgba(255,255,255,0.82)",
@@ -59,6 +61,7 @@ DARK = dict(
     INPUT_DIS="#18233A", ZEBRA="#17233A", KPI_NAVY="#93C5FD", SHADOW_ALPHA=90,
     BANNER_WARN_BG="#3A2410", BANNER_WARN_BORDER="#9A5B13", BANNER_INFO_BG="#0B3340",
     BANNER_INFO_BORDER="#0E7490", AXIS="#3B4C69",
+    FILL_NEED_BG="#3B2A0C", FILL_NEED_LINE="#D97706", FILL_NEED_TEXT="#FBBF24",
     GLASS="rgba(28,42,68,0.58)", GLASS_TOP="rgba(46,64,98,0.62)", GLASS_2="rgba(28,42,68,0.40)",
     GLASS_EDGE="rgba(255,255,255,0.16)", GLASS_LINE="rgba(0,0,0,0.30)", GLASS_INPUT="rgba(10,18,34,0.62)",
     GLASS_HOVER="rgba(60,84,124,0.62)", GLASS_HEAD="rgba(36,52,82,0.92)", GLASS_ROW="rgba(255,255,255,0.03)",
@@ -327,6 +330,17 @@ QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus, QDoubleSpinBo
 QPlainTextEdit:focus, QTextEdit:focus {{ border: 1.5px solid {ACCENT}; }}
 QLineEdit:disabled, QDateEdit:disabled, QComboBox:disabled, QPlainTextEdit:disabled {{ background: {g['GLASS_2']}; color: {g['FAINT']}; }}
 QLineEdit[readOnly="true"], QPlainTextEdit[readOnly="true"] {{ background: {g['GLASS_2']}; }}
+/* boxes still to fill in (amber) and boxes the program filled in, to check (light blue) – fill.py */
+QLineEdit[fill="need"], QComboBox[fill="need"], QDateEdit[fill="need"], QPlainTextEdit[fill="need"] {{
+    background: {g['FILL_NEED_BG']}; border: 1.5px solid {g['FILL_NEED_LINE']}; }}
+QLineEdit[fill="check"], QComboBox[fill="check"], QDateEdit[fill="check"], QPlainTextEdit[fill="check"] {{
+    background: {g['BANNER_INFO_BG']}; border: 1px solid {g['BANNER_INFO_BORDER']}; }}
+QComboBox[fill="need"] QLineEdit, QComboBox[fill="check"] QLineEdit {{ border: none; }}
+QLineEdit[fill="need"]:focus, QComboBox[fill="need"]:focus, QDateEdit[fill="need"]:focus,
+QPlainTextEdit[fill="need"]:focus {{ border: 1.5px solid {ACCENT}; }}
+QLabel#FilterLabel[fill="need"] {{ color: {g['FILL_NEED_TEXT']}; }}
+#FillBar {{ background: {g['GLASS_2']}; border-top: 1px solid {g['GLASS_LINE']}; }}
+#FillBar QLabel {{ background: transparent; font-size: 9.5pt; }}
 QComboBox::drop-down, QDateEdit::drop-down {{ border: none; width: 24px; subcontrol-origin: padding; subcontrol-position: center right; }}
 QComboBox, QDateEdit {{ padding-right: 26px; }}
 {_arrow_qss(g)}

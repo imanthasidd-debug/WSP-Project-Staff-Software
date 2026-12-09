@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QForm
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import logic, theme
+from .fill import LABEL_KEY, REQUIRED_KEY, FillBar, FillGuide, label_for
 from .widgets import SETTINGS, Banner, DataTable, app_logo_pixmap, glyph_icon, icon_button, paint_backdrop
 
 
@@ -82,6 +83,12 @@ class AppDialog(QDialog):
             self.body_scroll = None
             root.addWidget(body_host, 1)
 
+        # what is still to fill in (shown only in windows with required boxes)
+        self.fill_bar = FillBar()
+        root.addWidget(self.fill_bar)
+        self.guide = FillGuide(self, self.fill_bar)
+        self._guide_scanned = False
+
         # footer
         foot = QFrame()
         foot.setObjectName("DialogFooter")
@@ -131,6 +138,10 @@ class AppDialog(QDialog):
 
     def showEvent(self, e):
         super().showEvent(e)
+        if not self._guide_scanned:                     # the required boxes of the window's forms
+            self._guide_scanned = True
+            self.guide.scan()
+            self.guide.refresh()
         from .runtime import style_window_frame
         style_window_frame(self, theme.MODE == "dark", theme.SIDEBAR)    # title bar joins the navy header
         self.fit_to_screen()
@@ -292,12 +303,20 @@ class FormGrid(QGridLayout):
         for c in range(cols):
             self.setColumnStretch(c * 2 + 1, 1)
 
-    def add(self, label, widget, span=1, tip=None):
+    def add(self, label, widget, span=1, tip=None, required=False, star=True):
+        """A labelled box. A required box (required=True, or a label ending in " *") is amber while it is empty
+        and listed in the window's "to fill in" strip (fill.py). star=False leaves the * off the label."""
         if span > 1 and self._n % self.cols:
             self._n += self.cols - self._n % self.cols
         r, c = divmod(self._n, self.cols)
-        lb = QLabel(label)
+        required = bool(label) and (required or label.endswith(" *"))
+        text, name = label_for(label, required, star)
+        lb = QLabel(text)
         lb.setObjectName("FilterLabel")
+        if name and widget is not None:
+            lb.setBuddy(widget)
+            lb.setProperty(LABEL_KEY, name)
+            lb.setProperty(REQUIRED_KEY, required)
         if tip:
             lb.setToolTip(tip)
             widget.setToolTip(tip)
@@ -315,6 +334,7 @@ class FormGrid(QGridLayout):
         lb.setContentsMargins(0, 8, 0, 0)
         self.addWidget(lb, r, 0, 1, self.cols * 2)
         self._n += self.cols
+        return lb
 
 
 # designations of the officers who use the program (any other can be typed)
@@ -429,11 +449,11 @@ class FirstAdminDialog(AppDialog):
                    "afterwards (Data & Settings → Users &amp; access).")
         self.body.addWidget(b)
         g = FormGrid(1)
-        self.username = g.add("User name", QLineEdit("admin"))
-        self.full_name = g.add("Full name", QLineEdit())
+        self.username = g.add("User name *", QLineEdit("admin"))
+        self.full_name = g.add("Full name *", QLineEdit())
         self.designation = g.add("Designation", combo(OFFICER_DESIGNATIONS, editable=True))
-        self.pw1 = g.add("Password", QLineEdit())
-        self.pw2 = g.add("Confirm password", QLineEdit())
+        self.pw1 = g.add("Password *", QLineEdit())
+        self.pw2 = g.add("Confirm password *", QLineEdit())
         for w in (self.pw1, self.pw2):
             w.setEchoMode(QLineEdit.Password)
         self.pw1.setPlaceholderText("at least 8 characters, letters and numbers")
@@ -448,6 +468,8 @@ class FirstAdminDialog(AppDialog):
         self.full_name.setFocus()
 
     def _create(self):
+        if not self.guide.require():
+            return
         if self.pw1.text() != self.pw2.text():
             self.err.setText("The two passwords are not the same.")
             return
@@ -473,9 +495,9 @@ class ChangePasswordDialog(AppDialog):
             b.set_text("Your password was set by the administrator. Choose your own password to continue.")
             self.body.addWidget(b)
         g = FormGrid(1)
-        self.old = g.add("Present password", QLineEdit())
-        self.new1 = g.add("New password", QLineEdit())
-        self.new2 = g.add("Confirm new password", QLineEdit())
+        self.old = g.add("Present password *", QLineEdit())
+        self.new1 = g.add("New password *", QLineEdit())
+        self.new2 = g.add("Confirm new password *", QLineEdit())
         for w in (self.old, self.new1, self.new2):
             w.setEchoMode(QLineEdit.Password)
         self.body.addLayout(g)
@@ -488,6 +510,8 @@ class ChangePasswordDialog(AppDialog):
         self.add_button("Change password", "key", kind="primary", slot=self._save, default=True)
 
     def _save(self):
+        if not self.guide.require():
+            return
         if self.new1.text() != self.new2.text():
             self.err.setText("The two new passwords are not the same.")
             return
@@ -544,8 +568,8 @@ class UserEditDialog(AppDialog):
                          icon="person", size=(760, 640), key="user_edit")
         self.main, self.db, self.u = main, main.db, user or {}
         g = FormGrid(1)
-        self.username = g.add("User name", QLineEdit(self.u.get("username") or ""))
-        self.full_name = g.add("Full name", QLineEdit(self.u.get("full_name") or ""))
+        self.username = g.add("User name *", QLineEdit(self.u.get("username") or ""))
+        self.full_name = g.add("Full name *", QLineEdit(self.u.get("full_name") or ""))
         self.designation = g.add("Designation", combo(
             OFFICER_DESIGNATIONS + [u["designation"] for u in self.db.list_users()
                                     if u.get("designation") and u["designation"] not in OFFICER_DESIGNATIONS],
@@ -560,7 +584,7 @@ class UserEditDialog(AppDialog):
         self.active = g.add("", QCheckBox("Account is active (can sign in)"))
         self.active.setChecked(bool(self.u.get("active", 1)))
         if not user:
-            self.pw = g.add("Temporary password", QLineEdit())
+            self.pw = g.add("Temporary password *", QLineEdit())
             self.pw.setPlaceholderText("the officer must change it at first sign-in")
         self.body.addLayout(g)
         from .db import scope_ids
@@ -579,6 +603,8 @@ class UserEditDialog(AppDialog):
         self.scope.setEnabled(lv < 5)
 
     def _save(self):
+        if not self.guide.require():
+            return
         data = {"id": self.u.get("id"), "username": self.username.text(), "full_name": self.full_name.text().strip(),
                 "designation": self.designation.currentText().strip(), "level": self.level.currentData(),
                 "active": self.active.isChecked(), "scope": self.scope.selected() if (self.level.currentData() or 1) < 5 else []}
@@ -595,7 +621,7 @@ class ResetPasswordDialog(AppDialog):
         super().__init__(main, "Reset password", user["username"], icon="key", size=(480, 260), resizable=False)
         self.db, self.u = main.db, user
         g = FormGrid(1)
-        self.pw = g.add("New temporary password", QLineEdit())
+        self.pw = g.add("New temporary password *", QLineEdit())
         self.body.addLayout(g)
         n = QLabel("The officer will be asked to choose a new password at the next sign-in.")
         n.setObjectName("Muted")
@@ -606,6 +632,8 @@ class ResetPasswordDialog(AppDialog):
         self.add_button("Reset", "key", kind="primary", slot=self._save, default=True)
 
     def _save(self):
+        if not self.guide.require():
+            return
         try:
             self.db.reset_password(self.u["id"], self.pw.text())
         except Exception as e:  # noqa: BLE001
@@ -776,6 +804,8 @@ class TextPromptDialog(AppDialog):
         self.text.setPlaceholderText("Remarks" + (" (required)" if required else " (optional)"))
         self.body.addWidget(self.text, 1)
         self.required = required
+        if required:
+            self.guide.track(self.text, "Remarks")
         self.add_button("Cancel", slot=self.reject)
         self.ok = self.add_button(ok, "accept", kind=kind, slot=self._ok, default=True)
 
@@ -783,6 +813,7 @@ class TextPromptDialog(AppDialog):
         if self.required and not self.text.toPlainText().strip():
             self.text.setFocus()
             self.text.setPlaceholderText("Please write the reason here – it is required")
+            self.guide.refresh()
             return
         self.accept()
 

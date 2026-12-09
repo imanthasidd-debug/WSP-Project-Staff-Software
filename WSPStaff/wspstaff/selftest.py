@@ -192,6 +192,21 @@ def run_selftest(report: str | None = None) -> int:
             d.show()
             app.processEvents()
             d.done(0)
+        # the boxes still to fill in are marked and listed (fill.py)
+        d = EmployeeDialog(w, None)
+        d.show()
+        app.processEvents()
+        d.guide.refresh()
+        miss = [e.name for e in d.guide.missing()]
+        assert "Name with initials" in miss and not d.fill_bar.isHidden(), miss
+        d.done(0)
+        d = LetterDialog(w, None, "Appointment letter")
+        d.show()
+        app.processEvents()
+        d.guide.refresh()
+        miss = [e.name for e in d.guide.missing()]
+        assert miss == ["Staff member"], miss          # the rest comes from the staff record once one is chosen
+        d.done(0)
         w.rebuilding = True
         w.close()
 

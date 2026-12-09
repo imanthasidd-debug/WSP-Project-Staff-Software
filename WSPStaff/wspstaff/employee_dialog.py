@@ -581,7 +581,7 @@ class EmployeeDialog(AppDialog):
     def _mark_si(self, key):
         w = self.f[key]
         auto = key in self._si_auto
-        w.setStyleSheet(f"background: {theme.BANNER_INFO_BG};" if auto else "")
+        self.guide.set_check(w, auto)              # light blue: written by the program – check it
         w.setToolTip("Written in Sinhala by the program from the English – check the spelling, then save"
                      if auto else "")
 
@@ -615,16 +615,11 @@ class EmployeeDialog(AppDialog):
 
     # ================================================================== saving
     def _validate(self, d) -> bool:
-        if not d.get("name"):
-            info(self, "Name", "Enter the name with initials.", kind="warning")
-            self.f["name"].setFocus()
-            return False
         new = not self.emp_id
-        if new and not d.get("designation"):
-            info(self, "Designation", "Enter the designation.", kind="warning")
-            return False
-        if new and not d.get("project_id"):
-            info(self, "Project", "Choose the cost centre / project.", kind="warning")
+        miss = self.guide.missing()
+        if not new:                            # older records: only the name is needed to save a correction
+            miss = [e for e in miss if e.widget is self.f["name"]]
+        if not self.guide.require(miss):
             return False
         for k in MONEY_KEYS:
             if d.get(k) and logic.to_num(d[k]) is None:
@@ -648,9 +643,6 @@ class EmployeeDialog(AppDialog):
                 return False
         if new:
             s, e = logic.to_date(self.fc_start.value()), logic.to_date(self.fc_end.value())
-            if not s or not e:
-                info(self, "First contract", "Enter the first contract period (from and to).", kind="warning")
-                return False
             if e < s:
                 info(self, "First contract", "The contract ends before it starts.", kind="warning")
                 return False
@@ -849,9 +841,9 @@ class ContractDialog(AppDialog):
         r = self.row
         g = FormGrid(2)
         self.kind = g.add("Type", combo(CONTRACT_KINDS, editable=True, current=r.get("kind") or "Extension"), span=2)
-        self.start = g.add("From", DateField())
+        self.start = g.add("From *", DateField())
         self.start.set_value(r.get("start_date"))
-        self.end = g.add("To", DateField())
+        self.end = g.add("To *", DateField())
         self.end.set_value(r.get("end_date"))
         self.salary = g.add("Salary (Rs.)", QLineEdit(logic.fmt_money(r["salary"]) if r.get("salary") else ""))
         self.scale = g.add("Salary scale", combo(self.db.salary_scales(), editable=True, current=r.get("salary_scale")))
@@ -875,8 +867,7 @@ class ContractDialog(AppDialog):
             self.sub_lbl.setText("Created by an approved extension request – the period can only be changed there.")
 
     def _save(self):
-        if not self.start.value() or not self.end.value():
-            info(self, "Period", "Enter the from and to dates.", kind="warning")
+        if not self.guide.require():
             return
         data = {"id": self.row.get("id"), "employee_id": self.employee_id, "kind": combo_value(self.kind),
                 "start_date": self.start.value(), "end_date": self.end.value(), "salary": self.salary.text(),

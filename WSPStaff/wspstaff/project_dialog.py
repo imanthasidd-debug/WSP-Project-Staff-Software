@@ -184,7 +184,7 @@ class ProjectDialog(AppDialog):
 
     def _mark_si(self, k):
         auto = k in self._si_auto
-        self.f[k].setStyleSheet(f"background: {theme.BANNER_INFO_BG};" if auto else "")
+        self.guide.set_check(self.f[k], auto)          # light blue: written by the program – check it
         self.f[k].setToolTip("Written in Sinhala by the program from the English name – check it, then save"
                              if auto else "")
 
@@ -211,8 +211,7 @@ class ProjectDialog(AppDialog):
 
     def _save(self) -> bool:
         d = self._collect()
-        if not d.get("name"):
-            info(self, "Name", "Enter the project / cost centre name.", kind="warning")
+        if not self.guide.require():
             return False
         if d.get("closing_date") != self._original.get("closing_date"):
             d["closing_source"] = f"Entered by {self.db.user}"
@@ -301,7 +300,8 @@ class CabinetDialog(_RecordDialog):
         g = FormGrid(2)
         self.project = g.add("Project", combo(_project_items(main, "All projects / general"), blank=False,
                                               current=r.get("project_id") or project_id or 0), span=2)
-        self.ref = g.add("Decision No. *", QLineEdit(r.get("ref_no") or ""))
+        self.ref = g.add("Decision No. *", QLineEdit(r.get("ref_no") or ""),
+                         tip="The decision number – or at least the decision date")
         self.ref.setPlaceholderText("e.g. 24/1234/601/045")
         self.date = g.add("Decision date", DateField())
         self.date.set_value(r.get("decision_date"))
@@ -325,8 +325,13 @@ class CabinetDialog(_RecordDialog):
         self.add_button("Close" if not self.can_edit else "Cancel", slot=self.reject)
         if self.can_edit:
             self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
+        self.guide.track(self.ref, "Decision No. (or the decision date)", rule=lambda: bool(
+            self.ref.text().strip() or self.date.value()))
+        self.guide.track(self.date, "Decision date", required=False)
 
     def _save(self):
+        if not self.guide.require():
+            return
         d = {"id": self.row.get("id"), "project_id": self.project.currentData() or None, "ref_no": self.ref.text(),
              "decision_date": self.date.value(), "subject": self.subject.text(), "approved_until": self.until.value(),
              "approved_cost": self.cost.text(), "notes": self.notes.toPlainText()}
@@ -377,6 +382,8 @@ class CadreDialog(AppDialog):
             self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
 
     def _save(self):
+        if not self.guide.require():
+            return
         try:
             self.db.save_cadre({"id": self.row.get("id"), "project_id": self.project.currentData(),
                                 "designation": combo_value(self.desig), "approved": self.approved.value(),
@@ -400,7 +407,8 @@ class CircularDialog(_RecordDialog):
         r = self.row
         top = QHBoxLayout()
         g = FormGrid(1)
-        self.number = g.add("Circular No. *", QLineEdit(r.get("number") or ""))
+        self.number = g.add("Circular No. *", QLineEdit(r.get("number") or ""),
+                            tip="The circular number – or at least its subject")
         self.number.setPlaceholderText("e.g. MSD 02/2024")
         self.issuer = g.add("Issued by", combo(logic.ISSUERS, editable=True, current=r.get("issued_by")))
         self.idate = g.add("Date", DateField())
@@ -432,8 +440,13 @@ class CircularDialog(_RecordDialog):
         self.add_button("Close" if not self.can_edit else "Cancel", slot=self.reject)
         if self.can_edit:
             self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
+        self.guide.track(self.number, "Circular No. (or the subject)", rule=lambda: bool(
+            self.number.text().strip() or self.subject.text().strip()))
+        self.guide.track(self.subject, "Subject", required=False)
 
     def _save(self):
+        if not self.guide.require():
+            return
         d = {"id": self.row.get("id"), "number": self.number.text(), "issued_by": combo_value(self.issuer),
              "issue_date": self.idate.value(), "subject": self.subject.text(), "category": combo_value(self.category),
              "status": self.status.currentData(), "superseded_by": self.superseded.text(),

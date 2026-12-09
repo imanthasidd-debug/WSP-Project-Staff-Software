@@ -366,7 +366,7 @@ class ExtensionDialog(AppDialog):
             return True
         d = self._collect()
         if not d["start_date"] or not d["end_date"]:
-            info(self, "Period", "Enter the extension period (from and to).", kind="warning")
+            self.guide.require(title="Extension period")
             return False
         try:
             if not self.ext_id:
@@ -549,8 +549,8 @@ class BulkExtensionDialog(AppDialog):
         self.months.setRange(1, 60)
         self.months.setValue(int(main.rules.get("default_months", 12)))
         self.months.setMaximumWidth(110)
-        self.d_from = g.add("From", DateField())
-        self.d_to = g.add("To", DateField())
+        self.d_from = g.add("From", DateField(), required=True, star=False)      # needed for "Same dates for all"
+        self.d_to = g.add("To", DateField(), required=True, star=False)
         self.perf = g.add("Performance", combo(logic.PERFORMANCE, blank=False, current="Not evaluated"))
         self.cap = g.add("", QLabel("Periods stop at the project closing date and the age limit (see Data & Settings "
                                     "→ Rules)."), span=2)
@@ -635,6 +635,8 @@ class BulkExtensionDialog(AppDialog):
         self.b_submit.setEnabled(n > 0)
 
     def _go(self, submit):
+        if self.mode.checkedId() == 2 and not self.guide.require(title="Same dates for all"):
+            return
         rows = self.table.selected_rows()
         bad = [r for r in rows if any(k == "error" for k, _m in r["_items"])]
         if bad and not ask(self, "Some rows have errors", f"{len(bad)} row(s) have errors and will be left out:<br>"
