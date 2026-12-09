@@ -153,7 +153,7 @@ def _sinhala_office_choices():
 
 
 CHOICES = {
-    "reason_si": ["මණ්ඩලීය ස්ථිර පත්වීම් ලැබීම", "ඔබ සේවයෙන් ඉල්ලා අස්වීම", "ඔබගේ කොන්ත්‍රාත් කාලය අවසන් වීම"],
+    "reason_si": ["මණ්ඩලීය ස්ථිර පත්වීමක් ලැබීම", "ඔබ සේවයෙන් ඉල්ලා අස්වීම", "ඔබගේ කොන්ත්‍රාත් කාලය අවසන් වීම"],
     "leaving_reason": ["Permanency", "Resignation", "End of contract", "End of the project", "Retirement"],
     "title_si": ["මයා", "මිය", "මෙනවිය"],
     "salutation_si": ["මහත්මයාණෙනි", "මහත්මියනි", "මෙනවියනි"],

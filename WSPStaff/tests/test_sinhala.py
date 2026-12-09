@@ -110,3 +110,16 @@ def test_new_appointment_terms_and_salary_codes(db):
     assert db.usual_terms("Driver") == {}
     scales = db.salary_scales()
     assert scales[0] == "MN 4-2025" and "PL 1-2025" in scales and scales.count("MN 4-2025") == 1
+
+
+def test_reviewed_spellings():
+    """Corrections from the office's review of the conversion list."""
+    from wspstaff import sinhala as S
+    assert S.place_si("Muttur") == "මුතූර්"
+    assert S.place_si("Kotmale") == "කොත්මලේ"
+    assert S.place_si("Hettipola") == "හෙට්ටිපොළ"
+    assert S.designation_si("Draughtsman") == "සැලසුම් ශිල්පී"
+    assert S.designation_si("ICT Officer") == "තොරතුරු හා සන්නිවේදන තාක්ෂණ නිලධාරී"
+    assert S.project_si("PMU – NRW Reduction Project") == \
+        "ව්‍යාපෘති කළමනාකරණ ඒකකය – ආදායම් නොලබන ජලය අඩු කිරීමේ ව්‍යාපෘතිය"
+    assert S.project_si("ADB Funded Matale WSS") == "ඒ.ඩී.බී. අරමුදල් සපයන මාතලේ ජල සම්පාදන යෝජනා ක්‍රමය"
