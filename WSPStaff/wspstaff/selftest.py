@@ -195,9 +195,37 @@ def run_selftest(report: str | None = None) -> int:
         w.rebuilding = True
         w.close()
 
+    def wheel_guard():
+        # turning the mouse wheel over a drop-down or a number while scrolling a form must not change it
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtGui import QWheelEvent
+        from PySide6.QtWidgets import QComboBox, QLabel, QScrollArea, QSpinBox, QVBoxLayout, QWidget
+        from .widgets import install_wheel_guard
+        install_wheel_guard(app)
+        sa, host = QScrollArea(), QWidget()
+        lay = QVBoxLayout(host)
+        combo, spin = QComboBox(), QSpinBox()
+        combo.addItems(["a", "b", "c"])
+        lay.addWidget(combo)
+        lay.addWidget(spin)
+        for i in range(40):
+            lay.addWidget(QLabel(f"row {i}"))
+        sa.setWidget(host)
+        sa.resize(300, 200)
+        sa.show()
+        app.processEvents()
+        for wdg in (combo, spin):
+            ev = QWheelEvent(QPointF(5, 5), QPointF(wdg.mapToGlobal(QPoint(5, 5))), QPoint(0, 0), QPoint(0, -120),
+                             Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False)
+            app.sendEvent(wdg, ev)
+            app.processEvents()
+        assert combo.currentIndex() == 0 and spin.value() == 0, "the mouse wheel changed a value"
+        assert sa.verticalScrollBar().value() > 0, "the mouse wheel did not scroll the page"
+        sa.close()
+
     for name, fn in (("database and users", db_and_users), ("Excel import", import_list),
                      ("extension workflow", workflow), ("letter formats (Word)", letter_formats),
-                     ("letters as PDF", letters_as_pdf),
+                     ("letters as PDF", letters_as_pdf), ("mouse wheel over fields", wheel_guard),
                      ("circular texts", circular_texts),
                      ("Excel reports", excel_reports), ("windows and pages", windows)):
         if "db" not in state and name != "database and users":

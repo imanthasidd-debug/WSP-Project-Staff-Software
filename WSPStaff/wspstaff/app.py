@@ -263,8 +263,11 @@ class MainWindow(QMainWindow):
         rules = self._stat_rules()
         n = {k: sum(1 for e in self.employees_all if pred(e)) for k, (_t, pred) in rules.items()}
         n["queue"] = len(self.my_queue())
-        n["letters"] = sum(1 for x in self.extensions if x.get("status") == "Approved")
-        tips = {"queue": "Extension requests waiting for your action", "letters": "Approved extensions – letter to issue"}
+        from .pages.work import dismissed, letters_due
+        gone = dismissed(self.db)
+        n["letters"] = sum(1 for r in letters_due(self, date.today()) if r["_key"] not in gone)
+        tips = {"queue": "Extension requests waiting for your action",
+                "letters": "Letters and forms to issue (extensions, end of service, release, gratuity, appointment)"}
         for key, (b, num) in self.stat_rows.items():
             num.setText(f"{n.get(key, 0):,}")
             quiet = not n.get(key) and key != "active"
@@ -277,7 +280,10 @@ class MainWindow(QMainWindow):
         if key == "queue":
             self.drill_extensions("mine")
         elif key == "letters":
-            self.drill_extensions("letter")
+            self.go("dashboard")
+            page = self.pages.get("dashboard")
+            if page is not None and hasattr(page, "s_letters"):
+                page.sa.ensureWidgetVisible(page.s_letters, 0, 0)
         elif key == "active":
             self.go("staff")
             self.pages["staff"]._clear_drill()

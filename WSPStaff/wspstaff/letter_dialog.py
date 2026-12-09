@@ -455,7 +455,7 @@ class LetterDialog(AppDialog):
             if not ask(self, "Letter number used", f"Letter No. <b>{no}</b> is already in the register. Issue another "
                        "letter with the same number?", yes="Use it anyway"):
                 return
-        empty = [letters.label(k) for k, w in self.fields.items() if not _get(w).strip()]
+        empty = [letters.label(k) for k, w in self.fields.items() if not _get(w).strip() and k not in letters.OPTIONAL]
         if empty and not ask(self, "Some fields are empty", "These fields are empty and will print as "
                              "“……………………”:<br><b>" + "<br>".join(empty[:12]) + ("<br>…" if len(empty) > 12 else "")
                              + "</b><br><br>Issue the letter anyway?", yes="Issue anyway"):

@@ -164,6 +164,8 @@ CHOICES = {
     "service_breaks": ["None"],
     "deduction": ["Nil"],
 }
+# may be left empty: printed as dots on the form, and not asked about when the letter is issued
+OPTIONAL = {"professional_allowance", "compensatory_allowance"}
 MULTILINE = {"copies_to", "office_address", "addressed_to", "address", "projects_served", "project_address_si",
              "bank_details"}
 # filled from the staff member's earlier letters when the records do not have them

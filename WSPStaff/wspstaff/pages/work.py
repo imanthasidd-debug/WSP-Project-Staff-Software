@@ -21,6 +21,61 @@ END_LETTER_STATUSES = ("Resigned", "Contract ended", "Vacated post", "Terminated
 MAX_ROWS = 7
 
 
+def dismissed(db) -> set:
+    """Rows set aside with "Not needed"."""
+    try:
+        return set(json.loads(db.get_meta(DISMISS_KEY) or "[]"))
+    except ValueError:
+        return set()
+
+
+def letters_due(m, today: date) -> list[dict]:
+    """Letters and forms the office still has to issue: approved extensions; for staff who left in the last year
+    the end of service letter, then the release letter, and the gratuity form after five completed years; and
+    the appointment letter of a new appointment."""
+    from .. import letters
+    have = defaultdict(set)
+    for r in m.db.list_letters():
+        have[r.get("employee_id")].add(r.get("letter_type"))
+    rows = []
+    for x in getattr(m, "ext_view", []):
+        if x["status"] == "Approved" and "letter" in x["_actions"]:
+            rows.append({"_letter": "Contract extension letter", "employee_id": x["employee_id"],
+                         "extension_id": x["id"], "_name": x["_name"], "_designation": x["_designation"],
+                         "_project": x["_project"], "_why": f"Request {x['ref_no']} approved",
+                         "_key": f"letter:ext:{x['id']}"})
+    if not m.can("ext_letter"):
+        return rows
+    for e in m.employees:
+        st = e.get("status") or "Active"
+        got = have.get(e["id"], set())
+        base = {"employee_id": e["id"], "_name": e.get("name"), "_designation": e.get("designation"),
+                "_project": e.get("_project_short")}
+        if st in END_LETTER_STATUSES:
+            sd = logic.to_date(e.get("status_date"))
+            if not sd or (today - sd).days > 365:
+                continue
+            if "End of service letter" not in got:
+                rows.append({**base, "_letter": "End of service letter", "_why": f"{st} – {logic.fmt_date(sd)}",
+                             "_key": f"letter:eos:{e['id']}:{sd}"})
+            elif "Release letter" not in got:
+                rows.append({**base, "_letter": "Release letter", "_why": "End of service letter issued",
+                             "_key": f"letter:rel:{e['id']}:{sd}"})
+            years = letters.completed_years(e.get("appointment_date") or e.get("duty_report_date"), sd)
+            if years is not None and years >= 5 and "Gratuity particulars" not in got:
+                left = (today - sd).days
+                rows.append({**base, "_letter": "Gratuity particulars",
+                             "_why": f"{years} completed years – " + (f"left {left} days ago; payable within 30 days"
+                                                                      if left >= 0 else "leaving soon"),
+                             "_key": f"letter:gra:{e['id']}:{sd}"})
+        elif st == "Active":
+            ad = logic.to_date(e.get("appointment_date") or e.get("duty_report_date"))
+            if ad and -30 <= (today - ad).days <= 60 and "Appointment letter" not in got:
+                rows.append({**base, "_letter": "Appointment letter",
+                             "_why": f"Appointed {logic.fmt_date(ad)}", "_key": f"letter:app:{e['id']}:{ad}"})
+    return rows
+
+
 def _dot(color: str) -> QIcon:
     pm = QPixmap(24, 24)
     pm.fill(Qt.transparent)
@@ -148,8 +203,9 @@ class WorkPage(QWidget):
         self.s_wait.table.activated.connect(lambda r: self._open_request())
 
         self.s_letters = Section(
-            "letters", "Letters to issue", "Approved extensions, staff who have left (end of service, then "
-            "release letter) and new appointments without an appointment letter.",
+            "letters", "Letters to issue", "Approved extensions; staff who have left (end of service letter, then "
+            "release letter, and the gratuity form after five completed years); new appointments without an "
+            "appointment letter.",
             [("_letter", "Letter", "text"), ("_name", "Staff member", "text"), ("_designation", "Designation", "text"),
              ("_project", "Project", "text"), ("_why", "Why", "text")],
             widths={"_letter": 190, "_name": 200, "_why": 260})
@@ -211,10 +267,7 @@ class WorkPage(QWidget):
         }
 
     def _dismissed(self) -> set:
-        try:
-            return set(json.loads(self.main.db.get_meta(DISMISS_KEY) or "[]"))
-        except ValueError:
-            return set()
+        return dismissed(self.main.db)
 
     def refresh(self):
         m = self.main
@@ -238,37 +291,7 @@ class WorkPage(QWidget):
         self.s_wait.set_rows(sorted(wait, key=lambda x: -(x["_age_days"] or 0)))
 
         # letters to issue
-        have = defaultdict(set)
-        for r in m.db.list_letters():
-            have[r.get("employee_id")].add(r.get("letter_type"))
-        rows = []
-        for x in m.ext_view:
-            if x["status"] == "Approved" and "letter" in x["_actions"]:
-                rows.append({"_letter": "Contract extension letter", "employee_id": x["employee_id"],
-                             "extension_id": x["id"], "_name": x["_name"], "_designation": x["_designation"],
-                             "_project": x["_project"], "_why": f"Request {x['ref_no']} approved",
-                             "_key": f"letter:ext:{x['id']}"})
-        if m.can("ext_letter"):
-            for e in m.employees:
-                st = e.get("status") or "Active"
-                got = have.get(e["id"], set())
-                base = {"employee_id": e["id"], "_name": e.get("name"), "_designation": e.get("designation"),
-                        "_project": e.get("_project_short")}
-                if st in END_LETTER_STATUSES:
-                    sd = logic.to_date(e.get("status_date"))
-                    if not sd or (today - sd).days > 365:
-                        continue
-                    if "End of service letter" not in got:
-                        rows.append({**base, "_letter": "End of service letter", "_why": f"{st} – {logic.fmt_date(sd)}",
-                                     "_key": f"letter:eos:{e['id']}:{sd}"})
-                    elif "Release letter" not in got:
-                        rows.append({**base, "_letter": "Release letter", "_why": "End of service letter issued",
-                                     "_key": f"letter:rel:{e['id']}:{sd}"})
-                elif st == "Active":
-                    ad = logic.to_date(e.get("appointment_date") or e.get("duty_report_date"))
-                    if ad and -30 <= (today - ad).days <= 60 and "Appointment letter" not in got:
-                        rows.append({**base, "_letter": "Appointment letter",
-                                     "_why": f"Appointed {logic.fmt_date(ad)}", "_key": f"letter:app:{e['id']}:{ad}"})
+        rows = letters_due(m, today)
         self.s_letters.set_rows([r for r in rows if r["_key"] not in gone])
 
         # contracts ending with no extension started
