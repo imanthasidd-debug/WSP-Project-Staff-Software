@@ -1,5 +1,5 @@
 # Builds the Windows installer on a clean Windows machine for every push, tests it and keeps it as a download
-# (Actions → this run → Artifacts → "WSP-Project-Staff-Setup").
+# (Actions → this run → Artifacts → "WSP-Project-Staff-Setup", kept for 3 days).
 # Publishing a GitHub release (tag vX.Y.Z, the VERSION in wspstaff/theme.py) builds and tests the tagged code the
 # same way and attaches the installer to the release, where its download link does not expire. "Run workflow" with
 # a release tag does the same for a release that already exists.
@@ -100,7 +100,7 @@ jobs:
             WSPStaff/Output/*.exe
             WSPStaff/Output/*.sha256
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3   # each installer is about 30 MB; the free plan stores 0.5 GB
 
       - name: Keep the self-test reports
         if: always()
@@ -112,7 +112,7 @@ jobs:
             ${{ runner.temp }}/selftest-installed.txt
             ${{ runner.temp }}/install.log
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
   publish:
     # For a published release, or a manual run given a release tag: attach the installer built and tested above
