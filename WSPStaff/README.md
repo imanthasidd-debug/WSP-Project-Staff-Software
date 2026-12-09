@@ -94,6 +94,10 @@ should read `RESULT: PASSED`.
    blue**: check the spelling, correct it if needed, and save. A Sinhala value saved or typed once is used from
    then on instead of the program's. To check them all at once, click **Fill Sinhala details** in **My work →
    Records to complete**: one list for the designations and one for the names.
+   - NWSDB abbreviations and office words in project and work place names are written in Sinhala, not spelled
+     out: *WSP* → ජල සම්පාදන ව්‍යාපෘතිය, *RSC (North)* → ප්‍රාදේශීය සහාය මධ්‍යස්ථානය (උතුර), *OIC (Kaduwela)* → භාර
+     නිලධාරී (කඩුවෙල), *Regional Manager* → ප්‍රාදේශීය කළමනාකරු. Other capitals are written letter by letter
+     (*ADB* → ඒ.ඩී.බී.).
 
 `samples/Sample staff list.xlsx` is a made-up list with the same columns as the real one. You can use it to try
 the program.
@@ -102,14 +106,32 @@ the program.
 
 The start page lists what needs doing now, with the buttons to do it:
 - **Waiting for your action** – extension requests at your step, and your drafts and returned requests.
-- **Letters to issue** – approved extensions, staff who have left (end of service letter, then release letter) and
-  new appointments without an appointment letter. **Not needed** removes a line that does not apply.
+- **Letters to issue** – approved extensions; staff who have left (end of service letter, then release letter, and
+  the gratuity form when they have five or more completed years); new appointments without an appointment letter.
+  **Not needed** removes a line that does not apply.
 - **Contracts ending – extension not started** – select one or several and click **Prepare extension**.
   **Not extending** removes staff who are leaving.
 - **Records to complete** – missing NIC, dates, Sinhala text and the like.
 - **Coming up** – staff near the age limit and projects near their closing date.
 
 Type a name, Employee No. or NIC in the box at the top to open a staff member's record.
+
+**At a glance**, at the foot of the menu on the left, gives a few figures: active staff, contracts expired, ending
+in 30 and 90 days, requests waiting for you and letters to issue. Click a figure to open its list. The figures
+are hidden when the menu is narrowed.
+
+### Working in the windows
+
+- **Mouse wheel.** Turning the wheel scrolls the page, also when the pointer is over a drop-down list, a date or a
+  number: their values change only when you click them (or use the keyboard), so a value cannot change by
+  accident while you scroll a form.
+- **Calendars.** Each date box has a calendar. It opens below the box (above it near the bottom of the screen) and
+  always fits on the screen.
+- **Tables.** Columns are sized to their contents, and long headings wrap onto two lines. Point at a cell that is
+  cut short to see the whole text. Right-click a heading to show or hide columns, or to fit the columns to their
+  contents again; drag a heading's edge to change its width.
+- **Small screens.** The tool bars wrap onto a second line rather than widening the window, so the program fits
+  a laptop screen.
 
 ### Points to check after importing the real list
 
@@ -203,13 +225,16 @@ Click **Staff → New appointment** and enter the details.
 
 | Type | Format | Language |
 |---|---|---|
-| Contract extension letter | Office format (O&M staff), built in | Sinhala |
-| Service certificate ("To whom it may concern – certificate of service") | Office format, on the letter head, built in | English |
-| End of service letter (ව්‍යාපෘති කොන්ත්‍රාත් සේවය අවසන් කිරීම) | Office format, on the letter head, built in | Sinhala |
-| Release letter (sent after the end of service letter) | Office format, on the letter head, built in | Sinhala |
-| Appointment letter | Simple built-in format until the office uploads its own | English |
-| Foreign travel approval | Simple built-in format until the office uploads its own | English |
-| Other letter | Subject and text typed in | English |
+| Appointment letter (කොන්ත්‍රාත් පදනම මත … තනතුරකට පත් කිරීම) | Office format, on the letter head, with the acceptance slip | Sinhala |
+| Contract extension letter | Office format (O&M staff) | Sinhala |
+| Service certificate ("To whom it may concern – certificate of service") | Office format, on the letter head | English |
+| End of service letter (ව්‍යාපෘති කොන්ත්‍රාත් සේවය අවසන් කිරීම) | Office format, on the letter head | Sinhala |
+| Release letter (sent after the end of service letter) | Office format, on the letter head | Sinhala |
+| Gratuity particulars ("Particulars for the award of a gratuity under Act No. 12 of 1983") | Office form, two pages | English |
+
+All six are the office's own formats, built into the program. Only letter types the office has given a format
+for are offered. Letters issued earlier as *Foreign travel approval* or *Other letter* stay in the **Letters
+register** and can still be opened.
 
 Then choose the staff member. The program fills in everything it knows from the staff record, the contracts, the
 project, its Cabinet decision and the letter settings. Anything it does not know becomes a box for you to fill in.
@@ -224,6 +249,18 @@ Then click **Issue letter**. The program then:
 - adds it to the **Letters register**
 
 The program works out:
+- **Appointment letter:** the salutation from the title (මහත්මයාණෙනි / මහත්මියනි / මෙනවියනි) and the contract
+  period in Sinhala from the first contract (වසරක, මාස හයක, වසර දෙකක …). Type the month of the interview and the
+  project office's address in Sinhala (where to report); the address is offered again for the next appointment to
+  the same project.
+- **Gratuity particulars:** the total monthly salary (consolidated salary, cost of living allowance and any other
+  allowances), the completed years of service from the date of appointment to the date the service ended (12
+  months make a year; for example "Twelve (12) Years"), the gratuity for each year (half the monthly total), the
+  gross amount (for each year × years) and the net amount (gross less any deduction). Change any value and the
+  ones worked out from it follow. The window warns when the service is under five completed years, as a gratuity
+  is due only after five. The cost of living allowance is taken from **Data & Settings → Letters**; the bank
+  details are typed once and offered again. The form is listed in **My work → Letters to issue** for staff who
+  have left with five or more completed years.
 - **Extension letter:** the appointment letter's number and date (from the first contract record), the present
   contract's end (the day before the new period starts), the new period and the salary.
 - **End of service and release letters:** the date the service ended (the staff member's status date) and the last
@@ -239,15 +276,15 @@ not installed, LibreOffice is used if it is. With neither, use **Open in Word** 
 
 Typing is kept to a minimum in the letter window:
 - dates have a **calendar button** at the right of the box;
-- answers typed in earlier letters (purpose, country, and the like) are in each box's drop-down list, most used
-  first; the officer covering the duties is chosen from the staff of the same project;
-- the number of days of leave and the date to report back are worked out from the leave dates.
+- answers typed in earlier letters are in each box's drop-down list, most used first;
+- values the program works out are grouped under **Worked out by the program – check them**.
 
 The office's letters print the date with the day left blank (for example `2026.09.`) for the signing officer to
 write in. Untick **Leave the day of the date blank** to print the full date.
 
 The letters were made from the office's own formats. A few spelling mistakes in those formats were corrected:
-පරිගණක, යාවත්කාලීන, බාහිරාදිය, වාර්තාවක්, ඔක්තෝබර් and *Permanency*. A format uploaded for one of these types is used
+පරිගණක, යාවත්කාලීන, බාහිරාදිය, වාර්තාවක්, ඔක්තෝබර්, කළමනාකාරීත්වයේ, වාර්තා, සලකා, භාරදී, මහත්මියනි, *Permanency*,
+*Gross amount*, *loss of goods*, *Nil* and *Half a month's salary*. A format uploaded for one of these types is used
 instead; the built-in one stays in the **Format** list.
 
 Databases made by an older version are brought up to date when the new version opens them: the new Sinhala
@@ -255,7 +292,7 @@ fields are added, and letters issued as *Service letter* are listed as *Service 
 
 ### Using your own formats
 
-Until you upload your own formats, the program uses simple built-in ones. To use the office's own formats:
+The built-in formats are the office's own. When the office changes a format, upload the new one:
 
 1. Open your usual letter in Word.
 2. Type a field name in double curly brackets wherever the program should fill something in, for example
@@ -298,18 +335,18 @@ can use it as a starting point.
 | `{{signatory_name_si}}` `{{signatory_designation_si}}` `{{gm_name_si}}` `{{gm_designation_si}}` | Signing officer and General Manager in Sinhala |
 | `{{appointment_letter_no}}` `{{appointment_letter_date}}` `{{current_end}}` | Appointment letter, present contract end (before the extension) |
 | `{{service_from}}` `{{service_end}}` `{{last_day}}` `{{projects_served}}` `{{end_letter_date}}` | Period of service, last working day, projects served, date of the end of service letter |
+| `{{salutation_si}}` | මහත්මයාණෙනි / මහත්මියනි / මෙනවියනි, from the title |
 
 Fields used by particular letter types:
 
 | Letter type | Fields |
 |---|---|
-| Appointment | `{{report_by}}` |
+| Appointment | `{{interview_date}}` (use `{{interview_date:month_si}}`) `{{period_si}}` `{{project_address_si}}` |
 | Contract extension | `{{region_si}}` (regional DGM) `{{office_si}}` (office attached to) |
 | Service certificate | `{{leaving_reason}}` |
 | End of service | `{{reason_si}}` `{{office_si}}` |
 | Release | `{{office_si}}` `{{finance_ref}}` `{{finance_date}}` (finance division's letter: no recoveries) |
-| Foreign travel | `{{request_date}}` `{{country}}` `{{purpose}}` `{{leave_from}}` `{{leave_to}}` `{{leave_days}}` `{{leave_type}}` `{{covering_officer}}` `{{report_back}}` |
-| Other | `{{subject}}` `{{body}}` |
+| Gratuity particulars | `{{leaving_kind}}` `{{cola}}` `{{professional_allowance}}` `{{compensatory_allowance}}` `{{total_salary}}` `{{service_breaks}}` `{{completed_years}}` `{{gratuity_rate}}` `{{gratuity_gross}}` `{{deduction}}` `{{gratuity_net}}` `{{bank_details}}` |
 
 If a field has no value, the letter shows `……………………` so it can be completed by hand. The exceptions are the
 office sub-heading, address, "for", copies and prepared-by fields, which are left out entirely.
