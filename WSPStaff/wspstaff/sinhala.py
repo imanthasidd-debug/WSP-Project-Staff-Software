@@ -2,7 +2,7 @@
 
 * name_si("W.V.L. Fernando")                  → "ඩබ්.වී.එල්. ප්‍රනාන්දු"
 * designation_si("Engineering Assistant (Civil)") → "ඉංජිනේරු සහකාර (සිවිල්)"
-* region_si("Ampara") / office_si("Ampara")   → "නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)" / "කළමණාකරු (අම්පාර)"
+* region_si("Ampara") / office_si("Ampara")   → "නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)" / "කළමනාකරු (අම්පාර)"
 * project_si("Ampara Integrated Water Supply Project") and its short form
 
 Common names, designations and places come from the lists below; anything else is written phonetically, so a
@@ -120,8 +120,8 @@ def phonetic(word: str) -> str:
         if not c:
             i += 1
             continue
-        if c[0] == "d" and i and w[i - 1] == "n":
-            c = ("d", "ද")                           # nd is න්ද in Sinhala names: Chaminda, Tharindu
+        if c[0] == "d" and (i == 0 or w[i - 1] == "n"):
+            c = ("d", "ද")                           # d at the start and nd are dental: Dambulla, Chaminda
         if prev_cons:
             if c[0] in ("r", "y"):
                 out.append(HAL + ZWJ)                # rakaransaya / yansaya: ප්‍ර, ද්‍ය
@@ -200,7 +200,7 @@ DESIGNATIONS = {
     "stenographer": "කෙටිරූපලේඛක", "driver": "රියදුරු", "labourer": "කම්කරු", "labour": "කම්කරු",
     "worker": "සේවක", "office assistant": "කාර්යාල සහායක", "office aide": "කාර්යාල සහායක",
     "karyala karya sahayaka": "කාර්යාල කාර්ය සහායක", "watcher": "මුරකරු", "security officer": "ආරක්ෂක නිලධාරී",
-    "plumber": "ජලනළ කාර්මික", "electrician": "විදුලි කාර්මික", "mechanic": "යාන්ත්‍රික", "fitter": "ෆිටර්",
+    "plumber": "ජලනළ කාර්මික", "electrician": "විදුලි කාර්මික", "mechanic": "යාන්ත්‍රික ශිල්පී", "fitter": "ෆිටර්",
     "welder": "වෑල්ඩර්", "pump operator": "පොම්ප ක්‍රියාකරු", "plant operator": "පිරිපහදු ක්‍රියාකරු",
     "chemist": "රසායනඥ", "laboratory assistant": "රසායනාගාර සහායක", "lab assistant": "රසායනාගාර සහායක",
     "surveyor": "මිනින්දෝරු", "draughtsman": "ඇඳීම් ශිල්පී", "draftsman": "ඇඳීම් ශිල්පී",
@@ -212,14 +212,16 @@ DESIGNATIONS = {
     "data entry operator": "දත්ත ඇතුළත් කිරීමේ ක්‍රියාකරු", "computer operator": "පරිගණක ක්‍රියාකරු",
     "it officer": "තොරතුරු තාක්ෂණ නිලධාරී", "ict officer": "තොරතුරු තාක්ෂණ නිලධාරී",
     "meter reader": "මීටර් කියවන්නා", "legal officer": "නීති නිලධාරී", "consultant": "උපදේශක",
-    "coordinator": "සම්බන්ධීකාරක", "co-ordinator": "සම්බන්ධීකාරක", "officer": "නිලධාරී", "assistant": "සහකාර",
+    "coordinator": "සම්බන්ධීකාරක", "co-ordinator": "සම්බන්ධීකාරක", "technician": "කාර්මික ශිල්පී",
+    "receptionist": "පිළිගැනීමේ නිලධාරී", "telephone operator": "දුරකථන ක්‍රියාකරු", "valve operator": "කපාට ක්‍රියාකරු",
+    "caretaker": "භාරකරු", "officer": "නිලධාරී", "assistant": "සහකාර",
 }
 FIELDS = {"civil": "සිවිල්", "mechanical": "යාන්ත්‍රික", "electrical": "විදුලි", "electronic": "ඉලෙක්ට්‍රොනික",
           "chemical": "රසායනික", "environmental": "පාරිසරික", "environment": "පරිසර", "accounts": "ගිණුම්",
           "finance": "මුදල්", "survey": "මිනින්දෝරු", "it": "තොරතුරු තාක්ෂණ", "sociology": "සමාජ විද්‍යා",
           "procurement": "ප්‍රසම්පාදන", "hydrogeology": "ජල භූ විද්‍යා", "laboratory": "රසායනාගාර",
           "quantity surveying": "ප්‍රමාණ සමීක්ෂණ", "mechanical & electrical": "යාන්ත්‍රික හා විදුලි",
-          "m&e": "යාන්ත්‍රික හා විදුලි", "gis": "GIS", "hr": "මානව සම්පත්", "admin": "පරිපාලන",
+          "m&e": "යාන්ත්‍රික හා විදුලි", "gis": "භූගෝලීය තොරතුරු පද්ධති", "hr": "මානව සම්පත්", "admin": "පරිපාලන",
           "administration": "පරිපාලන", "o&m": "මෙහෙයුම් හා නඩත්තු", "contract": "කොන්ත්‍රාත්",
           "project contract": "ව්‍යාපෘති කොන්ත්‍රාත්",
           # words around a designation
@@ -275,7 +277,7 @@ DISTRICTS = {  # English -> (Sinhala, region)
     "kandy": ("මහනුවර", "c"), "matale": ("මාතලේ", "c"), "nuwara eliya": ("නුවරඑළිය", "c"),
     "galle": ("ගාල්ල", "s"), "matara": ("මාතර", "s"), "hambantota": ("හම්බන්තොට", "s"),
     "jaffna": ("යාපනය", "n"), "kilinochchi": ("කිලිනොච්චිය", "n"), "mannar": ("මන්නාරම", "n"),
-    "vavuniya": ("වවුනියාව", "n"), "mullaitivu": ("මුලතිව්", "n"), "batticaloa": ("මඩකලපුව", "e"),
+    "vavuniya": ("වවුනියාව", "n"), "mullaitivu": ("මුලතිව්", "n"), "mullaithivu": ("මුලතිව්", "n"), "batticaloa": ("මඩකලපුව", "e"),
     "ampara": ("අම්පාර", "e"), "trincomalee": ("ත්‍රිකුණාමලය", "e"), "kurunegala": ("කුරුණෑගල", "nw"),
     "puttalam": ("පුත්තලම", "nw"), "anuradhapura": ("අනුරාධපුරය", "nc"), "polonnaruwa": ("පොළොන්නරුව", "nc"),
     "badulla": ("බදුල්ල", "u"), "monaragala": ("මොණරාගල", "u"), "moneragala": ("මොණරාගල", "u"),
@@ -310,6 +312,16 @@ TOWNS = {  # English -> (Sinhala, district)
     "thambuttegama": ("තඹුත්තේගම", "anuradhapura"), "kaduruwela": ("කදුරුවෙල", "polonnaruwa"),
     "hingurakgoda": ("හිඟුරක්ගොඩ", "polonnaruwa"), "medirigiriya": ("මැදිරිගිරිය", "polonnaruwa"),
     "mawanella": ("මාවනැල්ල", "kegalle"), "warakapola": ("වරකාපොළ", "kegalle"), "ruwanwella": ("රුවන්වැල්ල", "kegalle"),
+    "aluthgama": ("අලුත්ගම", "kalutara"), "mathugama": ("මතුගම", "kalutara"), "agalawatta": ("අගලවත්ත", "kalutara"),
+    "aththanagalla": ("අත්තනගල්ල", "gampaha"), "paliyagoda": ("පෑලියගොඩ", "gampaha"),
+    "peliyagoda": ("පෑලියගොඩ", "gampaha"), "polgahawela": ("පොල්ගහවෙල", "kurunegala"),
+    "pothuhera": ("පොතුහැර", "kurunegala"), "alawwa": ("අලව්ව", "kurunegala"), "anamaduwa": ("ආනමඩුව", "puttalam"),
+    "wilgamuwa": ("විල්ගමුව", "matale"), "laggala": ("ලග්ගල", "matale"), "ambatale": ("අඹතලේ", "colombo"),
+    "battaramulla": ("බත්තරමුල්ල", "colombo"), "jayawadanagama": ("ජයවඩනගම", "colombo"),
+    "sooriyawewa": ("සූරියවැව", "hambantota"), "ranna": ("රන්න", "hambantota"), "kataragama": ("කතරගම", "monaragala"),
+    "ahangama": ("අහංගම", "galle"), "gallella": ("ගල්ලැල්ල", "polonnaruwa"),
+    "thambuthegama": ("තඹුත්තේගම", "anuradhapura"), "haragama": ("හාරගම", "kandy"),
+    "pathadumbara": ("පාතදුම්බර", "kandy"), "pahathadumbara": ("පාතදුම්බර", "kandy"),
 }
 REGION_WORDS = {"western central": "wc", "western north": "wn", "western south": "ws", "north central": "nc",
                 "north western": "nw", "north-western": "nw", "north-central": "nc", "central": "c", "southern": "s",
@@ -369,22 +381,51 @@ def region_si(*texts) -> str | None:
     return region_label(k) if k else None
 
 
+# who heads an O&M office, from the words of the work place (otherwise the manager)
+OFFICE_HEADS = [(r"\bregional\s+manager\b|\brm\b", "ප්‍රාදේශීය කළමනාකරු"),
+                (r"\boic\b|officer\s+in\s+charge", "භාර නිලධාරී"),
+                (r"\bae\b|area\s+engineer", "ප්‍රදේශ ඉංජිනේරු"), (r"\bde\b|district\s+engineer", "දිස්ත්‍රික් ඉංජිනේරු")]
+
+
 def office_si(*texts) -> str | None:
-    """The office attached to: 'Ampara' → 'කළමණාකරු (අම්පාර)'."""
+    """The office attached to: 'Ampara' → 'කළමනාකරු (අම්පාර)', 'OIC (Kaduwela)' → 'භාර නිලධාරී (කඩුවෙල)'."""
     for t in texts:
         p = _find_place(t)
         if p:
-            return f"කළමණාකරු ({p[1]})"
+            head = next((si for pat, si in OFFICE_HEADS if re.search(pat, (t or "").lower())), "කළමනාකරු")
+            return f"{head} ({p[1]})"
     return None
 
 
 def office_choices() -> list[str]:
-    return [f"කළමණාකරු ({si})" for si, _r in DISTRICTS.values()] + [f"කළමණාකරු ({si})" for si, _d in TOWNS.values()]
+    return [f"කළමනාකරු ({si})" for si, _r in DISTRICTS.values()] + [f"කළමනාකරු ({si})" for si, _d in TOWNS.values()]
 
 
 # ------------------------------------------------------------------------------------------------ projects
-PROJECT_WORDS = [  # longest first
+PROJECT_WORDS = [  # phrases are matched before the words in them
+    ("additional general manager", "අතිරේක සාමාන්‍යාධිකාරී"), ("assistant general manager", "සහකාර සාමාන්‍යාධිකාරී"),
+    ("deputy general manager", "නියෝජ්‍ය සාමාන්‍යාධිකාරී"), ("general manager", "සාමාන්‍යාධිකාරී"),
+    ("regional manager", "ප්‍රාදේශීය කළමනාකරු"), ("regional support centre", "ප්‍රාදේශීය සහාය මධ්‍යස්ථානය"),
+    ("addl gm", "අතිරේක සාමාන්‍යාධිකාරී"), ("head office", "ප්‍රධාන කාර්යාලය"), ("water for all", "සැමට ජලය"),
+    ("waste water", "අපජල"), ("wastewater", "අපජල"), ("house connection", "නිවාස සම්බන්ධතා"),
+    ("energy saving", "බලශක්ති ඉතිරි කිරීමේ"), ("corporate planning", "ආයතනික සැලසුම්"),
+    ("non revenue water", "ආදායම් නොලබන ජල"), ("kalu ganga", "කළු ගඟ"),
+    ("north central", "උතුරු මැද"), ("north western", "වයඹ"), ("western central", "බස්නාහිර මධ්‍යම"),
+    ("western south", "බස්නාහිර දකුණ"), ("western north", "බස්නාහිර උතුර"),
     ("water supply and sanitation", "ජල සම්පාදන හා සනීපාරක්ෂක"), ("water supply", "ජල සම්පාදන"),
+    # abbreviations used in NWSDB project and office names
+    ("iwsp", "ඒකාබද්ධ ජල සම්පාදන ව්‍යාපෘතිය"), ("wssp", "ජල සම්පාදන හා සනීපාරක්ෂක ව්‍යාපෘතිය"),
+    ("wsp", "ජල සම්පාදන ව්‍යාපෘතිය"), ("wss", "ජල සම්පාදන යෝජනා ක්‍රමය"), ("rsc", "ප්‍රාදේශීය සහාය මධ්‍යස්ථානය"),
+    ("pmu", "ව්‍යාපෘති කළමනාකරණ ඒකකය"), ("dgm", "නියෝජ්‍ය සාමාන්‍යාධිකාරී"), ("agm", "සහකාර සාමාන්‍යාධිකාරී"),
+    ("gm", "සාමාන්‍යාධිකාරී"), ("oic", "භාර නිලධාරී"), ("ae", "ප්‍රදේශ ඉංජිනේරු"), ("de", "දිස්ත්‍රික් ඉංජිනේරු"),
+    ("ce", "ප්‍රධාන ඉංජිනේරු"), ("nrw", "ආදායම් නොලබන ජල"), ("addl", "අතිරේක"),
+    ("manager", "කළමනාකරු"), ("office", "කාර්යාලය"), ("unit", "ඒකකය"), ("division", "අංශය"), ("section", "අංශය"),
+    ("chairman", "සභාපති"), ("planning", "සැලසුම්"), ("designs", "නිර්මාණ"), ("design", "නිර්මාණ"),
+    ("monitoring", "අධීක්ෂණ"), ("procurement", "ප්‍රසම්පාදන"), ("production", "නිෂ්පාදන"),
+    ("management", "කළමනාකරණ"), ("mapping", "සිතියම්කරණ"), ("package", "පැකේජය"), ("city", "නගර"),
+    ("ganga", "ගඟ"), ("intergrated", "ඒකාබද්ධ"), ("of", ""), ("&", "හා"),
+    ("southern", "දකුණු"), ("northern", "උතුරු"), ("eastern", "නැගෙනහිර"), ("western", "බස්නාහිර"),
+    ("uva", "ඌව"), ("sabaragamuwa", "සබරගමුව"),
     ("integrated", "ඒකාබද්ධ"), ("greater", "මහා"), ("rural", "ග්‍රාමීය"), ("urban", "නාගරික"),
     ("town", "නගර"), ("district", "දිස්ත්‍රික්"), ("phase", "අදියර"), ("stage", "අදියර"), ("scheme", "යෝජනා ක්‍රමය"),
     ("project", "ව්‍යාපෘතිය"), ("sewerage", "මලාපවහන"), ("drainage", "ජලාපවහන"), ("sanitation", "සනීපාරක්ෂක"),
@@ -401,12 +442,13 @@ def project_si(name: str | None) -> str | None:
     """'Ampara Integrated Water Supply Project – Phase III' → 'අම්පාර ඒකාබද්ධ ජල සම්පාදන ව්‍යාපෘතිය – අදියර III'."""
     if not name or not name.strip():
         return None
-    words = re.findall(r"[A-Za-z&]+|\d+|[–\-/,()]", name)
+    words = re.findall(r"[A-Za-z&]+|\d+|[–\-/,()]", re.sub(r"[’']s\b", "", name))
     out, i = [], 0
     low = [w.lower() for w in words]
+    phrases = sorted(PROJECT_WORDS, key=lambda t: -len(t[0].split()))
     while i < len(words):
         done = False
-        for en, si in PROJECT_WORDS:
+        for en, si in phrases:
             parts = en.split()
             if low[i:i + len(parts)] == parts:
                 out.append(si)
@@ -425,11 +467,20 @@ def project_si(name: str | None) -> str | None:
             out.append((DISTRICTS.get(low[i]) or TOWNS.get(low[i]))[0])
         elif re.fullmatch(r"\d+|[–\-/,()]", w):
             out.append(w)
+        elif w.isupper() and len(w) <= 5:              # an abbreviation, letter by letter: ADB → ඒ.ඩී.බී.
+            letters = list(w)
+            while len(w) == 1 and i + 1 < len(words) and len(words[i + 1]) == 1 and words[i + 1].isupper():
+                i += 1                                 # "A F D" → ඒ.එෆ්.ඩී.
+                letters.append(words[i])
+            out.append(".".join(INITIALS.get(ch, ch) for ch in letters) + ".")
         else:
             out.append(phonetic(w))
         i += 1
-    s = " ".join(out)
-    return re.sub(r"\s+([,)])", r"\1", re.sub(r"\(\s+", "(", s))
+    s = " ".join(x for x in out if x)
+    s = re.sub(r"\s+([,)])", r"\1", re.sub(r"\(\s+", "(", s))
+    s = re.sub(r"\((උතුරු|දකුණු)\)", lambda m: f"({m.group(1)[:-1]})", s)      # (North) → (උතුර)
+    s = re.sub(r"අදියර ([IVX]+)\b", r"\1 අදියර", s)                              # Phase II → II අදියර
+    return re.sub(r"(පුර)ය(?= [^\s(])", r"\1", s)                                  # අනුරාධපුර උතුරු …
 
 
 _SIGNS = set("්ාැෑිීුූෘෙේෛොෝෞංඃ" + ZWJ)
@@ -453,9 +504,14 @@ def short_si(name_si_text: str | None) -> str | None:
         return None
     parts = []
     for w in name_si_text.split():
+        w = w.strip("()–-,/")
+        if not w or w in ("හා", "සහ"):                 # "and" is left out of short forms
+            continue
         if re.fullmatch(r"[IVX]+|\d+", w):
             parts.append(w)
-        elif w and "඀" <= w[0] <= "෿":
+        elif "." in w:                                 # already short: කේ.ආර්.බී.
+            parts.append(w.strip("."))
+        elif "඀" <= w[0] <= "෿":
             parts.append(_first_letter(w))
     return ".".join(parts) + "." if parts else None
 

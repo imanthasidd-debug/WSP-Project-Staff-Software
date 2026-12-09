@@ -480,6 +480,17 @@ def sinhala_guesses(db, emp: dict, project: dict) -> dict:
             "region_si": sinhala.region_si(*where), "office_si": sinhala.office_si(*where)}
 
 
+# spellings corrected since earlier versions: values typed in letters issued before are read with these fixed
+SI_SPELLING = {"කළමණාකරු": "කළමනාකරු", "කළමණාකාරීත්ව": "කළමනාකාරීත්ව", "මහත්මියණි": "මහත්මියනි"}
+
+
+def respell(v):
+    if isinstance(v, str):
+        for old, new in SI_SPELLING.items():
+            v = v.replace(old, new)
+    return v
+
+
 def remembered(db, emp: dict) -> dict:
     """Values typed in earlier letters, for fields the records do not keep: this staff member's own letters
     first (newest first), then for SHARED fields the letters of other staff at the same project / work place."""
@@ -498,7 +509,7 @@ def remembered(db, emp: dict) -> dict:
     for r in db.list_letters(eid):
         for k, v in fields(r).items():
             if k in REMEMBER and k not in mem and v and v != BLANK:
-                mem[k] = v
+                mem[k] = respell(v)
     want = [k for k in SHARED if k not in mem]
     if want:
         people = {}
@@ -515,7 +526,7 @@ def remembered(db, emp: dict) -> dict:
                        for a in keys):
                     v = fields(r).get(k)
                     if v and v != BLANK:
-                        mem[k] = v
+                        mem[k] = respell(v)
                         want.remove(k)
             if not want:
                 break
@@ -538,7 +549,7 @@ def past_values(db, keys, limit: int = 15) -> dict:
             continue
         for k, v in vals.items():
             if k in keys and isinstance(v, str) and v.strip() and v != BLANK and "\n" not in v and len(v) <= 160:
-                seen[k][v.strip()] += 1
+                seen[k][respell(v.strip())] += 1
     return {k: [v for v, _n in c.most_common(limit)] for k, c in seen.items() if c}
 
 

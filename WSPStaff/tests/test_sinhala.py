@@ -13,10 +13,26 @@ def test_designations_regions_offices_and_projects():
     assert sinhala.designation_si("Technical Officer Grade II") == "තාක්ෂණ නිලධාරී II ශ්‍රේණිය"
     assert sinhala.designation_si("Underwater Basket Weaver") is None          # unknown: left for the officer
     assert sinhala.region_si("Ampara") == "නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)"
-    assert sinhala.office_si("Ampara") == "කළමණාකරු (අම්පාර)"
+    assert sinhala.office_si("Ampara") == "කළමනාකරු (අම්පාර)"
     assert sinhala.project_si("Greater Kurunegala Water Supply and Sanitation Project") == \
         "මහා කුරුණෑගල ජල සම්පාදන හා සනීපාරක්ෂක ව්‍යාපෘතිය"
     assert sinhala.region_choices() and sinhala.office_choices()
+
+
+def test_abbreviations_and_offices_are_written_in_sinhala_not_spelled_out():
+    # no English word spelled out letter by letter (WSP was "ව්ස්ප්", Manager "මනගෙර්")
+    assert sinhala.project_si("Kandy Hills WSP") == "මහනුවර කඳුකර ජල සම්පාදන ව්‍යාපෘතිය"
+    assert sinhala.project_si("Regional Manager (Trincomalee)") == "ප්‍රාදේශීය කළමනාකරු (ත්‍රිකුණාමලය)"
+    assert sinhala.project_si("RSC (North)") == "ප්‍රාදේශීය සහාය මධ්‍යස්ථානය (උතුර)"
+    assert sinhala.project_si("RSC (North Central)").endswith("(උතුරු මැද)")
+    assert sinhala.project_si("Additional General Manager - Uva Office") == "අතිරේක සාමාන්‍යාධිකාරී - ඌව කාර්යාලය"
+    assert sinhala.project_si("Colombo Water & Waste Water Management - A D B") == \
+        "කොළඹ ජල හා අපජල කළමනාකරණ - ඒ.ඩී.බී."
+    assert sinhala.project_si("Matara Stage IV WSP") == "මාතර IV අදියර ජල සම්පාදන ව්‍යාපෘතිය"
+    assert sinhala.office_si("OIC (Kaduwela)") == "භාර නිලධාරී (කඩුවෙල)"
+    assert sinhala.office_si("Regional Manager (Kegalle)") == "ප්‍රාදේශීය කළමනාකරු (කෑගල්ල)"
+    assert sinhala.designation_si("GIS Technician") == "භූගෝලීය තොරතුරු පද්ධති කාර්මික ශිල්පී"
+    assert sinhala.short_si("මහනුවර උතුරු පාතදුම්බර ඒකාබද්ධ ජල සම්පාදන ව්‍යාපෘතිය") == "ම.උ.පා.ඒ.ජ.ස.ව්‍යා."
 
 
 def _staff(db):
@@ -32,7 +48,7 @@ def test_letters_get_sinhala_and_typed_values_win(db):
     emp, proj = db.get_employee(eid), db.get_project(pid)
     ctx = letters.context(db, emp, proj)
     assert ctx["name_si"] == "ඩබ්.වී.එල්. ප්‍රනාන්දු"
-    assert ctx["office_si"] == "කළමණාකරු (අම්පාර)"
+    assert ctx["office_si"] == "කළමනාකරු (අම්පාර)"
     guessed = set(ctx[letters.GUESSED_KEY].split(","))
     assert {"name_si", "office_si", "region_si"} <= guessed            # shown in light blue for checking
     # a value typed in an earlier letter is remembered and preferred

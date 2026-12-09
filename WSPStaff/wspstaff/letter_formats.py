@@ -242,7 +242,7 @@ def letterhead(d: _Doc):
     d.p(("ජාතික ජලසම්පාදන හා ජලාපවහන මණ්ඩලය", {"bold": True, "size": 13.5}), cell=mid, align=CENTER)
     d.p(("NATIONAL WATER SUPPLY & DRAINAGE BOARD", {"font": TNR, "bold": True, "size": 11}), cell=mid, align=CENTER,
         after=2)
-    d.p(("ගාලුපාර , රත්මලාන.", {"bold": True, "size": 12}), ("Galle Road, Ratmalana.", {"font": TNR, "bold": True,
+    d.p(("ගාලු පාර, රත්මලාන. ", {"bold": True, "size": 12}), ("Galle Road, Ratmalana.", {"font": TNR, "bold": True,
                                                                                          "size": 10}),
         cell=mid, align=CENTER)
     d.picture(seal, "letterhead_nwsdb.png", 2.7, align=RIGHT)
@@ -301,7 +301,7 @@ def extension_letter(path: str) -> str:
             ("2.", "{{duty_report_date:ymd}} දින සිට ඔබ සේවයේ අවශ්‍යතාවය මත {{region_si}} යටතේ {{office_si}} "
                    "කාර්යාලය වෙත අනුයුක්ත කර ඇති අතර එම ව්‍යාපෘති කොන්ත්‍රාත් සේවා කාලය {{current_end:ymd}} දිනෙන් "
                    "අවසන් වේ."),
-            ("3.", "සේවයේ අවශ්‍යතාවය හා කළමණාකාරීත්වයේ අනුමැතිය මත ඔබගේ කොන්ත්‍රාත් සේවා කාලය {{from_date:ymd}} "
+            ("3.", "සේවයේ අවශ්‍යතාවය හා කළමනාකාරීත්වයේ අනුමැතිය මත ඔබගේ කොන්ත්‍රාත් සේවා කාලය {{from_date:ymd}} "
                    "දින සිට {{to_date:ymd}} දින දක්වා දීර්ඝ කරන ලද බව මෙයින් දන්වමි."),
             ("4.", "{{from_date:ymd}} දින සිට ඉදිරියට ඔබට රු {{salary}}ක මාසික මුළු දීමනාවක් ගෙවනු ලැබේ. (මීට "
                    "අමතරව ඔබට ජීවන වියදම් දීමනාවද ගෙවනු ලැබේ)"),
