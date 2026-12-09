@@ -45,12 +45,32 @@ def test_letters_get_sinhala_and_typed_values_win(db):
     assert ctx["name_si"] == "වී. ප්‍රනාන්දු" and "name_si" not in ctx[letters.GUESSED_KEY].split(",")
 
 
-def test_leave_days_and_report_back_are_worked_out():
-    v = {"leave_from": "10 Jan 2027", "leave_to": "22 Jan 2027"}        # 22 Jan 2027 is a Friday
-    assert letters.derive("leave_days", v) == "13"
-    assert letters.derive("report_back", v) == "25 Jan 2027"            # the next Monday
-    assert letters.derive("leave_days", {"leave_from": "10 Jan 2027"}) == ""
-    assert "leave_days" in letters.DERIVED_FROM and "country" in letters.CHOICES
+def test_appointment_salutation_and_period_are_worked_out():
+    assert letters.derive("salutation_si", {"title_si": "මිය"}) == "මහත්මියනි"
+    assert letters.derive("salutation_si", {"title_si": "මයා"}) == "මහත්මයාණෙනි"
+    assert letters.derive("salutation_si", {"title_si": "මෙනවිය"}) == "මෙනවියනි"
+    assert letters.derive("period_si", {"from_date": "01 Jun 2026", "to_date": "31 May 2027"}) == "වසරක"
+    assert letters.period_si("2026-06-01", "2026-11-30") == "මාස හයක"
+    assert letters.period_si("2026-06-01", "2028-05-31") == "වසර දෙකක"
+    assert letters.period_si("2026-06-01", None) == ""
+
+
+def test_gratuity_is_worked_out_as_on_the_office_form():
+    v = {"salary": "150,000.00", "cola": "17,800.00", "professional_allowance": "", "compensatory_allowance": "",
+         "appointment_date": "18 Nov 2013", "service_end": "30 Jun 2026", "deduction": "Nil"}
+    for k in ("total_salary", "completed_years", "gratuity_rate", "gratuity_gross", "gratuity_net"):
+        v[k] = letters.derive(k, v)
+    assert (v["total_salary"], v["completed_years"], v["gratuity_rate"], v["gratuity_gross"], v["gratuity_net"]) == \
+        ("167,800.00", "Twelve (12) Years", "83,900.00", "1,006,800.00", "1,006,800.00")
+    assert letters.derive("gratuity_net", {**v, "deduction": "6,800"}) == "1,000,000.00"
+    # 12 months make a year: the last day of service counts
+    assert letters.completed_years("2014-07-01", "2026-06-30") == 12
+    assert letters.completed_years("2014-07-02", "2026-06-30") == 11
+    assert letters.years_words(1) == "One (01) Year" and letters.years_in("Twenty-one (21) Years") == 21
+    # under five completed years the form warns
+    short = {"completed_years": "Four (04) Years", "service_end": "30 Jun 2026"}
+    assert any("five completed years" in w for w in letters.warnings("Gratuity particulars", short))
+    assert letters.warnings("Gratuity particulars", v) == []
 
 
 def test_earlier_answers_and_staff_names_are_offered(db):
@@ -58,7 +78,7 @@ def test_earlier_answers_and_staff_names_are_offered(db):
     other = db.save_employee({"name": "A.B. Perera", "designation": "Engineering Assistant", "project_id": pid,
                               "status": "Active", "title": "Mr."})
     for no, purpose in (("X/1", "Visiting my daughter"), ("X/2", "Visiting my daughter"), ("X/3", "Pilgrimage")):
-        db.add_letter({"letter_no": no, "letter_date": "2026-12-01", "letter_type": "Foreign travel approval",
+        db.add_letter({"letter_no": no, "letter_date": "2026-12-01", "letter_type": "Release letter",
                        "employee_id": eid, "fields": {"purpose": purpose, "body": "a\nb"}})
     past = letters.past_values(db, ["purpose", "body"])
     assert past["purpose"] == ["Visiting my daughter", "Pilgrimage"]      # most used first

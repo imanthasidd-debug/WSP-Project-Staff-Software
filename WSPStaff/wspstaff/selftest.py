@@ -186,7 +186,8 @@ def run_selftest(report: str | None = None) -> int:
         from .sinhala_dialog import SinhalaFillDialog
         for d in (EmployeeDialog(w, eid), EmployeeDialog(w, None), ExtensionDialog(w, None, eid),
                   LetterDialog(w, eid, "Service certificate"), LetterDialog(w, eid, "End of service letter"),
-                  LetterDialog(w, eid, "Foreign travel approval"), SinhalaFillDialog(w),
+                  LetterDialog(w, eid, "Appointment letter"),
+                  LetterDialog(w, eid, "Gratuity particulars"), SinhalaFillDialog(w),
                   ImportDialog(w, os.path.join(tmp, "list.xlsx"))):
             d.show()
             app.processEvents()

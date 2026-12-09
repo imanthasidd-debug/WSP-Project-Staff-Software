@@ -21,7 +21,22 @@ def test_office_formats_have_letterhead_and_sinhala_font(tmp_path):
         assert rfonts.get(docx.oxml.ns.qn("w:cs")) == "Nirmala UI"
         assert round(d.sections[0].page_height.mm) == 297                  # A4
         pictures = d.inline_shapes
-        assert len(pictures) == (0 if t == "Contract extension letter" else 2), t
+        assert len(pictures) == (0 if t in ("Contract extension letter", "Gratuity particulars") else 2), t
+
+
+def test_only_the_office_formats_are_offered(tmp_path):
+    assert set(letters.LETTER_TYPES) == {"Appointment letter", "Contract extension letter", "Service certificate",
+                                         "End of service letter", "Release letter", "Gratuity particulars"}
+    assert letters.OFFICIAL == set(letters.LETTER_TYPES)
+    text = "\n".join(p.text for p in docx.Document(letters.builtin_template("Appointment letter", str(tmp_path)))
+                     .paragraphs)
+    assert "{{salutation_si}}," in text and "{{interview_date:month_si}} මස" in text
+    assert "{{project_address_si}}" in text and "වාර්තා කරමි / නොකරමි" in text
+    form = docx.Document(letters.builtin_template("Gratuity particulars", str(tmp_path)))
+    cells = "\n".join(c.text for t in form.tables for r in t.rows for c in r.cells)
+    for field in ("{{total_salary}}", "{{completed_years}}", "{{gratuity_rate}}", "{{gratuity_net}}",
+                  "{{bank_details}}"):
+        assert field in cells, field
 
 
 def test_date_styles_and_day_blank(tmp_path):

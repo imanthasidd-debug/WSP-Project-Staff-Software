@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QSplitter, QTextB
 from .. import circulars, theme
 from ..dialogs import error, open_file
 from ..runtime import LOG
-from ..widgets import icon_button
+from ..widgets import FlowBar, icon_button
 from . import fill_combo, search_box
 
 ROLE = Qt.UserRole
@@ -34,7 +34,7 @@ class CircularReader(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 10, 0, 0)
 
-        bar = QHBoxLayout()
+        bar = FlowBar()
         self.search = search_box("Search the circulars – words, a phrase, a section No. (2.2.9) or a salary code…")
         self.search.setToolTip("Finds every section that has all the words (or the exact phrase).\n"
                                "Part of a word is enough: “retire” also finds “retirement”.\n"

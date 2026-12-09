@@ -118,6 +118,9 @@ class LetterDialog(AppDialog):
         self.banner = Banner("info")
         self.banner.hide()
         self.body.addWidget(self.banner)
+        self.warn = Banner("warn")                 # points to check in the values (e.g. under 5 years for gratuity)
+        self.warn.hide()
+        self.body.addWidget(self.warn)
 
         sa = QScrollArea()
         sa.setWidgetResizable(True)
@@ -166,7 +169,7 @@ class LetterDialog(AppDialog):
         rows = [r for r in self.db.list_templates() if r["letter_type"] == t and r["active"]]
         for r in sorted(rows, key=lambda r: r.get("updated_at") or "", reverse=True):
             self.f_tpl.addItem(r["name"], r["id"])
-        self.f_tpl.addItem(letters.builtin_name(t) + (" format" if t not in letters.OFFICIAL else ""), "builtin")
+        self.f_tpl.addItem(letters.builtin_name(t), "builtin")
         self.f_tpl.blockSignals(False)
         self.f_no.setText(letters.next_letter_no(self.db, t))
         is_ext = t == "Contract extension letter"
@@ -222,11 +225,14 @@ class LetterDialog(AppDialog):
         self.edited.clear()
         known = set(letters.PLACEHOLDERS) | letters.SUGGESTED
         names = [n for n in names if n not in ("letter_no", "letter_date")]
-        typed = [n for n in names if n not in known or n in letters.SUGGESTED]
+        worked = [n for n in names if n in letters.DERIVED_FROM]
+        typed = [n for n in names if (n not in known or n in letters.SUGGESTED) and n not in worked]
         groups = [("To fill in for this letter", typed),
-                  ("From the staff record and approvals", [n for n in names if n not in typed
+                  ("Worked out by the program – check them", worked),
+                  ("From the staff record and approvals", [n for n in names if n not in typed and n not in worked
                                                            and n not in letters.HEAD_KEYS]),
-                  ("Letter head and signature", [n for n in names if n in letters.HEAD_KEYS and n not in typed])]
+                  ("Letter head and signature", [n for n in names if n in letters.HEAD_KEYS and n not in typed
+                                                 and n not in worked])]
         past = letters.past_values(self.db, [n for n in typed if not letters.is_date_field(n)
                                              and n not in letters.MULTILINE])
         holder = QWidget()
@@ -239,13 +245,18 @@ class LetterDialog(AppDialog):
                 tip = f"{{{{{k}}}}} in the Word format"
                 if k in letters.MULTILINE:
                     w = QPlainTextEdit()
-                    w.setFixedHeight(160 if k == "body" else 88 if k in ("address", "projects_served") else 64)
+                    w.setFixedHeight(88 if k in ("address", "projects_served", "bank_details") else 64)
+                    w.setTabChangesFocus(True)
+                    if k in letters.HINTS:
+                        w.setPlaceholderText(letters.HINTS[k])
                     w.textChanged.connect(lambda k=k: self._changed(k))
                     gl.add(letters.label(k), w, span=2, tip=tip)
                 elif k in letters.CHOICES:
                     w = _choice_box()
                     w.addItems(letters.CHOICES[k] + [x for x in past.get(k, []) if x not in letters.CHOICES[k]])
                     w.editTextChanged.connect(lambda _t, k=k: self._changed(k))
+                    if k in letters.HINTS:
+                        w.lineEdit().setPlaceholderText(letters.HINTS[k])
                     gl.add(letters.label(k), w, span=2 if k.endswith("_si") else 1, tip=tip)
                 elif letters.is_date_field(k):
                     w = DateLine()                         # calendar button: pick the date instead of typing it
@@ -280,11 +291,7 @@ class LetterDialog(AppDialog):
         self.form_lay.addStretch(1)
         unknown = [n for n in self.names if n not in known and n not in ("letter_no", "letter_date")
                    and n not in letters.EXTRA_LABELS]
-        if self.f_tpl.currentData() == "builtin" and self.f_tpl.count() == 1 and self.letter_type not in letters.OFFICIAL:
-            self.banner.set_text(f"No NWSDB format has been uploaded for <b>{self.letter_type.lower()}s</b> yet, so the "
-                                 "built-in default is used. Upload the approved format in <b>Letters → Letter formats</b>.")
-            self.banner.show()
-        elif unknown:
+        if unknown:
             self.banner.set_text("This format has fields the program does not know: <b>" + ", ".join(unknown) +
                                  "</b>. Type them below.")
             self.banner.show()
@@ -297,11 +304,24 @@ class LetterDialog(AppDialog):
         if self._loading:
             return
         self.edited.add(k)
-        vals = None
-        for d, sources in letters.DERIVED_FROM.items():
-            if k in sources and d in self.fields and d not in self.edited:
-                vals = vals or self.values()
-                self._show(d, letters.derive(d, vals))
+        self._rework([k])
+        self._check()
+
+    def _rework(self, changed):
+        """Work out again the fields that come from the changed ones, and those that come from them in turn
+        (salary → total → gratuity for each year → gross → net), unless the officer typed over them."""
+        todo, done = list(changed), set()
+        while todo:
+            k = todo.pop(0)
+            for d, sources in letters.DERIVED_FROM.items():
+                if k in sources and d in self.fields and d not in self.edited and d not in done:
+                    self._show(d, letters.derive(d, self.values()))
+                    done.add(d)
+                    todo.append(d)
+
+    def _check(self):
+        items = letters.warnings(self.letter_type, self.values()) if self.f_emp.value() else []
+        self.warn.set_text("<br>".join(items))
 
     def _show(self, k, v):
         w = self.fields[k]
@@ -348,6 +368,7 @@ class LetterDialog(AppDialog):
         for k in self.fields:
             if k not in self.edited:
                 self._show(k, self.ctx.get(k, ""))
+        self._check()
 
     def values(self) -> dict:
         v = dict(self.ctx)
@@ -439,11 +460,14 @@ class LetterDialog(AppDialog):
                              "“……………………”:<br><b>" + "<br>".join(empty[:12]) + ("<br>…" if len(empty) > 12 else "")
                              + "</b><br><br>Issue the letter anyway?", yes="Issue anyway"):
             return
+        check = letters.warnings(self.letter_type, self.values())
+        if check and not ask(self, "Check before issuing", "<br><br>".join(check) + "<br><br>Issue the "
+                             f"{self.letter_type.lower()} anyway?", yes="Issue anyway"):
+            return
         ext_id = self.f_ext.currentData() if not self.f_ext.isHidden() else None
         v = self.values()
         emp = self.db.get_employee(eid) or {}
-        subject = v.get("subject") if self.letter_type == "Other letter" and v.get("subject") else \
-            f"{self.letter_type} – {emp.get('name')}"
+        subject = f"{self.letter_type} – {emp.get('name')}"
         tmpdir = tempfile.mkdtemp(prefix="wspstaff_letter_")
         try:
             path = self._render(tmpdir)

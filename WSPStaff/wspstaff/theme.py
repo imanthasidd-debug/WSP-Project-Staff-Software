@@ -6,7 +6,7 @@ Semantic colour tokens (BG, CARD, TEXT, ...) are module globals that are rebound
 
 APP_NAME = "WSP Project Staff Management System"
 APP_SHORT = "WSP Staff"               # sidebar title (full name is too wide)
-APP_SHORT_SUB = "Project Staff Management"
+APP_SHORT_SUB = "NWSDB project staff"
 APP_ID = "NWSDB.WSPStaff.1"           # Windows AppUserModelID – must match installer shortcuts
 APP_TAGLINE = "Project staff, contract extensions and approvals"
 ORG_NAME = "National Water Supply & Drainage Board"
@@ -45,7 +45,8 @@ LIGHT = dict(
     # liquid glass: frosted panels over a soft coloured backdrop
     GLASS="rgba(255,255,255,0.62)", GLASS_TOP="rgba(255,255,255,0.86)", GLASS_2="rgba(255,255,255,0.40)",
     GLASS_EDGE="rgba(255,255,255,0.95)", GLASS_LINE="rgba(20,50,90,0.10)", GLASS_INPUT="rgba(255,255,255,0.82)",
-    GLASS_HOVER="rgba(255,255,255,0.92)", GLASS_HEAD="rgba(240,246,252,0.70)", GLASS_ROW="rgba(255,255,255,0.35)",
+    GLASS_HOVER="rgba(255,255,255,0.92)", GLASS_HEAD="rgba(232,241,250,0.92)", GLASS_ROW="rgba(255,255,255,0.35)",
+    CELL_LINE="rgba(20,50,90,0.13)", HEAD_LINE="rgba(20,50,90,0.22)",
     BACKDROP=("#E6F1FA", "#EEF2FB", "#F1EEFA"),
     BLOBS=(("#5EEAD4", 0.10, 0.05, 0.55, 0.42), ("#7DD3FC", 0.92, 0.18, 0.50, 0.45),
            ("#C4B5FD", 0.70, 0.98, 0.60, 0.36), ("#A5F3FC", 0.20, 0.85, 0.45, 0.30)),
@@ -60,7 +61,8 @@ DARK = dict(
     BANNER_INFO_BORDER="#0E7490", AXIS="#3B4C69",
     GLASS="rgba(28,42,68,0.58)", GLASS_TOP="rgba(46,64,98,0.62)", GLASS_2="rgba(28,42,68,0.40)",
     GLASS_EDGE="rgba(255,255,255,0.16)", GLASS_LINE="rgba(0,0,0,0.30)", GLASS_INPUT="rgba(10,18,34,0.62)",
-    GLASS_HOVER="rgba(60,84,124,0.62)", GLASS_HEAD="rgba(36,52,82,0.70)", GLASS_ROW="rgba(255,255,255,0.03)",
+    GLASS_HOVER="rgba(60,84,124,0.62)", GLASS_HEAD="rgba(36,52,82,0.92)", GLASS_ROW="rgba(255,255,255,0.03)",
+    CELL_LINE="rgba(255,255,255,0.08)", HEAD_LINE="rgba(255,255,255,0.16)",
     BACKDROP=("#0A1322", "#0D1729", "#120F26"),
     BLOBS=(("#0E7490", 0.08, 0.05, 0.55, 0.40), ("#1D4ED8", 0.95, 0.20, 0.50, 0.30),
            ("#6D28D9", 0.70, 0.98, 0.60, 0.28), ("#0891B2", 0.25, 0.90, 0.45, 0.22)),
@@ -236,6 +238,11 @@ QToolTip {{ background: {SIDEBAR}; color: white; border: 1px solid {ACCENT}; pad
 #SideToggle {{ background: transparent; border: none; border-radius: 8px; padding: 6px; }}
 #SideToggle:hover {{ background: rgba(255,255,255,0.08); }}
 #SidebarFooter {{ color: #7F97B2; font-size: 8pt; }}
+QScrollArea#SideScroll, QWidget#SideInner, #SideStats {{ background: transparent; border: none; }}
+#SideStats {{ border-top: 1px solid rgba(255,255,255,0.10); }}
+QPushButton#SideStat {{ background: transparent; border: none; border-radius: 6px; padding: 0; text-align: left; }}
+QPushButton#SideStat:hover {{ background: rgba(255,255,255,0.08); }}
+QPushButton#SideStat:disabled {{ background: transparent; }}
 #UserChip {{ background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.10); border-radius: 10px;
     padding: 6px 8px; color: #CFE3F5; }}
 
@@ -339,7 +346,7 @@ QListView::indicator {{ width: 16px; height: 16px; }}
 
 /* ---------- item views ---------- */
 QTableView, QTreeView, QListWidget, QListView {{ background: {g['GLASS']}; border: 1px solid {g['GLASS_LINE']};
-    border-top-color: {g['GLASS_EDGE']}; border-radius: 14px; gridline-color: {g['GLASS_LINE']};
+    border-top-color: {g['GLASS_EDGE']}; border-radius: 14px; gridline-color: {g['CELL_LINE']};
     selection-background-color: {g['SEL']}; selection-color: {g['TEXT']}; alternate-background-color: {g['GLASS_ROW']};
     outline: 0; }}
 QComboBox QAbstractItemView, QCompleter QAbstractItemView, QListView#qt_completer {{ background: {g['CARD']}; }}
@@ -347,8 +354,8 @@ QTableView::item, QTreeView::item {{ padding: 4px; }}
 QTreeView::item:selected, QListWidget::item:selected {{ background: {g['SEL']}; color: {g['TEXT']}; }}
 QTableView#Footer {{ background: {g['HEADER']}; border: 1px solid {g['BORDER']}; border-radius: 8px; }}
 QHeaderView {{ background: transparent; }}
-QHeaderView::section {{ background: {g['GLASS_HEAD']}; color: {g['TEXT_2']}; font-weight: 600; border: none;
-    border-bottom: 1px solid {g['GLASS_LINE']}; border-right: 1px solid {g['GLASS_LINE']}; padding: 7px 6px; }}
+QHeaderView::section {{ background: {g['GLASS_HEAD']}; color: {g['TITLE']}; font-weight: 600; border: none;
+    border-bottom: 2px solid {g['HEAD_LINE']}; border-right: 1px solid {g['HEAD_LINE']}; padding: 4px 6px; }}
 QHeaderView::section:first {{ border-top-left-radius: 13px; }}
 QHeaderView::section:hover {{ background: {g['GLASS_HOVER']}; }}
 QTableCornerButton::section {{ background: {g['GLASS_HEAD']}; border: none; }}
@@ -379,9 +386,17 @@ QMenu::item:selected {{ background: {g['SEL']}; color: {g['TEXT']}; }}
 QMenu::separator {{ height: 1px; background: {g['BORDER']}; margin: 4px 6px; }}
 QProgressBar {{ background: {g['TRACK']}; border: none; border-radius: 5px; height: 10px; text-align: center; color: transparent; }}
 QProgressBar::chunk {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {ACCENT}, stop:1 {SUCCESS}); border-radius: 5px; }}
-QCalendarWidget QWidget#qt_calendar_navigationbar {{ background: {g['SEL']}; }}
-QCalendarWidget QToolButton {{ color: {g['TITLE']}; font-weight: 600; }}
-QCalendarWidget QAbstractItemView {{ selection-background-color: {ACCENT}; selection-color: white; }}
+/* calendars open as windows of their own: solid colours (glass would show black behind the days) */
+QCalendarWidget {{ background: {g['CARD']}; border: 1px solid {g['BORDER']}; }}
+QCalendarWidget QWidget#qt_calendar_navigationbar {{ background: {g['SEL']}; min-height: 34px; }}
+QCalendarWidget QToolButton {{ color: {g['TITLE']}; font-weight: 600; padding: 4px 8px; border-radius: 6px; }}
+QCalendarWidget QToolButton:hover {{ background: {g['CARD']}; }}
+QCalendarWidget QSpinBox {{ background: {g['INPUT']}; padding: 2px 4px; border-radius: 6px; min-width: 56px; }}
+QCalendarWidget QMenu {{ background: {g['CARD']}; }}
+QCalendarWidget QTableView, QCalendarWidget QAbstractItemView {{ background: {g['CARD']}; color: {g['TEXT']};
+    alternate-background-color: {g['HEADER']}; border: none; border-radius: 0; outline: 0;
+    selection-background-color: {ACCENT}; selection-color: white; }}
+QCalendarWidget QAbstractItemView:disabled {{ color: {g['FAINT']}; }}
 QSplitter::handle {{ background: transparent; }}
 """
 

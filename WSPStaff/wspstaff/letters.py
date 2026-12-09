@@ -7,7 +7,8 @@
 * Replacement keeps the Word formatting of the surrounding text (fonts, bold, tables, headers, footers).
 * A date field can carry a style: {{to_date:ymd}} → 2027.03.31, {{to_date:dmy}} → 31.03.2027,
   {{to_date:month_si}} → 2027 මාර්තු (see DATE_STYLES). Without a style it prints 31 Mar 2027.
-* The built-in formats (letter_formats.py) reproduce the office's own letters where it gave them.
+* The built-in formats (letter_formats.py) reproduce the office's own letters and forms. Only the letter types the
+  office gave a format for are offered.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import re
 import tempfile
 from datetime import date, timedelta
 
-from . import logic, theme
+from . import logic
 
 PH = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_ .\-/]*?)\s*(?::\s*([A-Za-z_]+)\s*)?\}\}")
 BLANK = "……………………"
@@ -25,17 +26,16 @@ DAY_BLANK = "_day_blank"        # in the values given to fill(): print the lette
 
 # label, code used in letter numbers, fields typed in the letter window for the built-in format
 LETTER_TYPES = {
-    "Appointment letter": ("APP", ["report_by"]),
+    "Appointment letter": ("APP", ["interview_date", "period_si", "project_address_si"]),
     "Contract extension letter": ("EXT", ["region_si", "office_si"]),
     "Service certificate": ("SC", ["leaving_reason"]),
     "End of service letter": ("EOS", ["reason_si", "office_si"]),
     "Release letter": ("REL", ["office_si", "finance_ref", "finance_date"]),
-    "Foreign travel approval": ("FT", ["request_date", "country", "purpose", "leave_from", "leave_to", "leave_days",
-                                       "leave_type", "covering_officer", "report_back"]),
-    "Other letter": ("GEN", ["subject", "body"]),
+    "Gratuity particulars": ("GRA", ["leaving_kind", "cola", "professional_allowance", "compensatory_allowance",
+                                     "service_breaks", "deduction", "bank_details"]),
 }
-# built-in formats that reproduce the office's own letters (letter_formats.BUILDERS)
-OFFICIAL = {"Contract extension letter", "Service certificate", "End of service letter", "Release letter"}
+# built-in formats that reproduce the office's own letters (letter_formats.BUILDERS): every type offered
+OFFICIAL = set(LETTER_TYPES)
 RENAMED_TYPES = {"Service letter": "Service certificate"}      # old name → new name (database migration)
 
 SI_MONTHS = ["ජනවාරි", "පෙබරවාරි", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝස්තු", "සැප්තැම්බර්",
@@ -60,6 +60,7 @@ PLACEHOLDERS = {
     "signatory_for": "e.g. for General Manager", "copies_to": "Copies to", "prepared_by": "Prepared by (signed-in user)",
     # Sinhala letters
     "name_si": "Name with initials in Sinhala", "title_si": "මයා / මිය / මෙනවිය (from title / gender)",
+    "salutation_si": "මහත්මයාණෙනි / මහත්මියනි / මෙනවියනි (from the title)",
     "designation_si": "Designation in Sinhala", "address": "Postal address",
     "project_si": "Project name in Sinhala", "project_short_si": "Project short name in Sinhala",
     "signatory_name_si": "Signing officer in Sinhala", "signatory_designation_si": "Signing officer's designation in Sinhala",
@@ -116,21 +117,30 @@ ALIASES = {
 }
 ALIASES = {k: v for k, v in ALIASES.items() if v}
 EXTRA_LABELS = {
-    "report_by": "Report for duty on or before", "addressed_to": "Addressed to", "purpose": "Purpose",
-    "request_date": "Date of the request", "country": "Country / countries", "leave_from": "Leave from",
-    "leave_to": "Leave to", "leave_days": "Number of days", "leave_type": "Type of leave",
-    "covering_officer": "Officer covering the duties", "report_back": "Report back for duty on",
-    "subject": "Subject", "body": "Letter text",
+    "addressed_to": "Addressed to",
     "office_si": "Office attached to, in Sinhala",
     "region_si": "Regional DGM, in Sinhala",
     "reason_si": "Why the service ends (Sinhala)", "leaving_reason": "Cause of leaving the project",
     "finance_ref": "Finance division's letter No. (no recoveries)", "finance_date": "Finance division's letter date",
+    # appointment letter
+    "interview_date": "Month of the interview (any day in it)", "period_si": "Contract period, in Sinhala",
+    "project_address_si": "Project office address, in Sinhala (where to report)",
+    # gratuity particulars
+    "leaving_kind": "Service ended by", "cola": "Cost of living allowance (Rs.)",
+    "professional_allowance": "Professional allowance (Rs.)", "compensatory_allowance": "Compensatory allowance (Rs.)",
+    "total_salary": "Total monthly salary (Rs.)", "service_breaks": "Breaks in service, if any",
+    "completed_years": "Completed years of service", "gratuity_rate": "Gratuity for each year (half the total)",
+    "gratuity_gross": "Gross gratuity due (Rs.)", "deduction": "Deduction, if any (Rs.)",
+    "gratuity_net": "Net gratuity payable (Rs.)", "bank_details": "Bank details (bank, branch, account No.)",
 }
 # example shown in the empty box in the letter window
-HINTS = {"office_si": "e.g. කළමණාකරු (අම්පාර)", "region_si": "e.g. නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)",
-         "finance_ref": "e.g. මු/වැ/2026/45"}
+HINTS = {"office_si": "e.g. කළමනාකරු (අම්පාර)", "region_si": "e.g. නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)",
+         "finance_ref": "e.g. මු/වැ/2026/45", "project_address_si": "e.g. පහළ කොන්ඩදෙණිය,\nකටුගස්තොට.",
+         "bank_details": "e.g. Manager, Bank of Ceylon, Kandy Branch\nA/C : 0001234567",
+         "cola": "e.g. 17,800.00", "professional_allowance": "leave empty if not paid",
+         "compensatory_allowance": "leave empty if not paid"}
 # typed in the letter window, but the program suggests a value
-SUGGESTED = {"addressed_to", "leave_type", "reason_si", "leaving_reason", "report_by"}
+SUGGESTED = {"addressed_to", "reason_si", "leaving_reason", "cola", "deduction", "service_breaks"}
 # offered in a drop-down list (any other text can be typed too)
 def _sinhala_region_choices():
     from . import sinhala
@@ -146,26 +156,29 @@ CHOICES = {
     "reason_si": ["මණ්ඩලීය ස්ථිර පත්වීම් ලැබීම", "ඔබ සේවයෙන් ඉල්ලා අස්වීම", "ඔබගේ කොන්ත්‍රාත් කාලය අවසන් වීම"],
     "leaving_reason": ["Permanency", "Resignation", "End of contract", "End of the project", "Retirement"],
     "title_si": ["මයා", "මිය", "මෙනවිය"],
+    "salutation_si": ["මහත්මයාණෙනි", "මහත්මියනි", "මෙනවියනි"],
     "region_si": _sinhala_region_choices(),
     "office_si": _sinhala_office_choices(),
-    "leave_type": ["Annual leave", "Casual leave", "No-pay leave", "Overseas leave"],
-    "purpose": ["Private visit", "Visiting family members", "Pilgrimage", "Medical treatment", "Higher studies",
-                "Training / workshop", "Official duty", "Employment"],
-    "country": ["India", "Maldives", "United Arab Emirates", "Qatar", "Saudi Arabia", "Kuwait", "Oman",
-                "Singapore", "Malaysia", "Thailand", "Japan", "South Korea", "China", "Australia", "New Zealand",
-                "United Kingdom", "Italy", "Germany", "France", "Canada", "United States of America"],
+    "period_si": ["වසරක", "මාස හයක", "වසර දෙකක", "මාස තුනක"],
+    "leaving_kind": ["Retirement", "Resignation", "Termination", "End of contract"],
+    "service_breaks": ["None"],
+    "deduction": ["Nil"],
 }
-MULTILINE = {"body", "copies_to", "office_address", "addressed_to", "address", "projects_served"}
+MULTILINE = {"copies_to", "office_address", "addressed_to", "address", "projects_served", "project_address_si",
+             "bank_details"}
 # filled from the staff member's earlier letters when the records do not have them
 REMEMBER = {"name_si", "designation_si", "address", "project_si", "project_short_si", "office_si", "region_si",
-            "appointment_letter_no", "appointment_letter_date"}
+            "appointment_letter_no", "appointment_letter_date", "project_address_si", "bank_details"}
 # taken from the letters of other staff at the same place when this staff member has none: the field and what
 # must match (the same project, and for the office also the same work place)
-SHARED = {"office_si": ("project_id", "work_place"), "region_si": ("project_id",)}
+SHARED = {"office_si": ("project_id", "work_place"), "region_si": ("project_id",), "project_address_si": ("project_id",)}
 # worked out from other fields; the letter window recalculates them until the officer types over them
+# (in this order: a value worked out from another worked-out value comes after it)
 DERIVED_FROM = {"last_day": ("service_end",), "projects_served": ("project", "service_from", "service_end"),
-                "current_end": ("from_date",), "leave_days": ("leave_from", "leave_to"),
-                "report_back": ("leave_to",)}
+                "current_end": ("from_date",), "salutation_si": ("title_si",), "period_si": ("from_date", "to_date"),
+                "total_salary": ("salary", "cola", "professional_allowance", "compensatory_allowance"),
+                "completed_years": ("appointment_date", "service_end"), "gratuity_rate": ("total_salary",),
+                "gratuity_gross": ("gratuity_rate", "completed_years"), "gratuity_net": ("gratuity_gross", "deduction")}
 HEAD_KEYS = {"office_name", "office_sub", "office_address", "signatory_name", "signatory_designation",
              "signatory_for", "copies_to", "prepared_by", "signatory_name_si", "signatory_designation_si",
              "gm_name_si", "gm_designation_si"}
@@ -181,6 +194,7 @@ DEFAULT_SETTINGS = {
     "letter_gm_name_si": "ඉංජි. ටී. බාරදිදාසන්",
     "letter_gm_designation_si": "සාමාන්‍යාධිකාරී",
     "letter_copies_to": "1. Project Director\n2. Accountant\n3. Personal file",
+    "letter_cola": "17,800.00",
     "letter_prefix": "WSP/HRO",
 }
 
@@ -238,17 +252,26 @@ def derive(name: str, values: dict) -> str:
     if name == "current_end":                      # the present contract ends the day before the extension starts
         d = logic.to_date(values.get("from_date"))
         return logic.fmt_date(d - timedelta(days=1)) if d else ""
-    if name == "leave_days":                       # calendar days, both ends counted
-        a, b = logic.to_date(values.get("leave_from")), logic.to_date(values.get("leave_to"))
-        return str((b - a).days + 1) if a and b and b >= a else ""
-    if name == "report_back":                      # the first Monday–Friday after the leave
-        d = logic.to_date(values.get("leave_to"))
-        if not d:
-            return ""
-        d += timedelta(days=1)
-        while d.weekday() >= 5:
-            d += timedelta(days=1)
-        return logic.fmt_date(d)
+    if name == "salutation_si":
+        return SALUTATION_SI.get((values.get("title_si") or "").strip(), "")
+    if name == "period_si":
+        return period_si(values.get("from_date"), values.get("to_date"))
+    if name == "total_salary":
+        parts = [logic.to_num(values.get(k)) for k in ("salary", "cola", "professional_allowance",
+                                                        "compensatory_allowance")]
+        return logic.fmt_money(sum(x for x in parts if x)) if parts[0] else ""
+    if name == "completed_years":
+        n = completed_years(values.get("appointment_date"), values.get("service_end"))
+        return years_words(n) if n is not None else ""
+    if name == "gratuity_rate":                    # half a month's salary for each completed year
+        total = logic.to_num(values.get("total_salary"))
+        return logic.fmt_money(round(total / 2, 2)) if total else ""
+    if name == "gratuity_gross":
+        rate, n = logic.to_num(values.get("gratuity_rate")), years_in(values.get("completed_years"))
+        return logic.fmt_money(rate * n) if rate and n is not None else ""
+    if name == "gratuity_net":
+        gross = logic.to_num(values.get("gratuity_gross"))
+        return logic.fmt_money(gross - (logic.to_num(values.get("deduction")) or 0)) if gross is not None else ""
     if name == "projects_served":
         project = (values.get("project") or "").strip()
         a, b = format_date(values.get("service_from"), "dmy"), format_date(values.get("service_end"), "dmy")
@@ -257,6 +280,77 @@ def derive(name: str, values: dict) -> str:
             lines.append(f"From {a or BLANK} to {b or BLANK}")
         return "\n".join(x for x in lines if x)
     return values.get(name) or ""
+
+
+SALUTATION_SI = {"මයා": "මහත්මයාණෙනි", "මිය": "මහත්මියනි", "මෙනවිය": "මෙනවියනි"}
+_SI_COUNT = {1: "එක", 2: "දෙක", 3: "තුන", 4: "හතර", 5: "පහ", 6: "හය", 7: "හත", 8: "අට", 9: "නවය", 10: "දහය",
+             11: "එකොළහ"}
+
+
+def period_si(a, b) -> str:
+    """A contract period in Sinhala as the appointment letter writes it: වසරක, මාස හයක, වසර දෙකක …
+    (`b` is the last day of the contract)."""
+    a, b = logic.to_date(a), logic.to_date(b)
+    if not a or not b or b < a:
+        return ""
+    months = round(((b + timedelta(days=1)) - a).days / 30.4375)
+    if months <= 0:
+        return ""
+    if months % 12 == 0:
+        y = months // 12
+        return "වසරක" if y == 1 else f"වසර {_SI_COUNT[y]}ක" if y in _SI_COUNT else f"වසර {y}ක"
+    return "මාසයක" if months == 1 else f"මාස {_SI_COUNT[months]}ක" if months in _SI_COUNT else f"මාස {months}ක"
+
+
+def completed_years(start, last_day) -> int | None:
+    """Completed years of service from `start` to `last_day` (the last day worked); 12 months make a year."""
+    a, b = logic.to_date(start), logic.to_date(last_day)
+    if not a or not b or b < a:
+        return None
+    b += timedelta(days=1)
+    months = (b.year - a.year) * 12 + b.month - a.month - (1 if b.day < a.day else 0)
+    return max(months, 0) // 12
+
+
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+         "seventeen eighteen nineteen").split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def number_words(n: int) -> str:
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        return _TENS[n // 10] + (f"-{_ONES[n % 10]}" if n % 10 else "")
+    return str(n)
+
+
+def years_words(n: int) -> str:
+    """12 → "Twelve (12) Years", as the gratuity form writes it."""
+    w = number_words(n)
+    return f"{w[:1].upper()}{w[1:]} ({n:02d}) Year{'' if n == 1 else 's'}"
+
+
+def years_in(text) -> int | None:
+    """The number of years in "Twelve (12) Years" or "12"."""
+    m = re.search(r"\((\d+)\)", str(text or "")) or re.search(r"\d+", str(text or ""))
+    return int(m.group(1) if m.re.groups else m.group()) if m else None
+
+
+def warnings(letter_type: str, values: dict) -> list[str]:
+    """Points to check before the letter is issued (shown in the letter window)."""
+    out = []
+    if letter_type == "Gratuity particulars":
+        n = years_in(values.get("completed_years"))
+        if not logic.to_date(values.get("service_end")):
+            out.append("Enter the date the service ended (<b>Service ends / ended on</b>): the completed years and "
+                       "the gratuity are worked out from it.")
+        elif n is not None and n < 5:
+            out.append(f"Only <b>{n}</b> completed year{'' if n == 1 else 's'} of service: a gratuity is due only after "
+                       "five completed years under the Payment of Gratuity Act No. 12 of 1983.")
+    if letter_type == "Appointment letter" and not values.get("interview_date"):
+        out.append("Enter the month of the interview: the letter begins with it.")
+    return out
 
 
 def letter_settings(db) -> dict:
@@ -335,8 +429,11 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
         "signatory_designation": st["letter_signatory_designation"], "signatory_for": st["letter_signatory_for"],
         "copies_to": st["letter_copies_to"],
         "prepared_by": (user or {}).get("full_name") or (user or {}).get("username"),
-        "addressed_to": "To whom it may concern", "leave_type": "Annual leave",
-        "report_by": f(frm) if letter_type == "Appointment letter" else None,
+        "addressed_to": "To whom it may concern",
+        # gratuity particulars
+        "cola": st["letter_cola"], "deduction": "Nil", "service_breaks": "None",
+        "leaving_kind": {"Retired": "Retirement", "Resigned": "Resignation", "Terminated": "Termination",
+                         "Contract ended": "End of contract"}.get(status, ""),
         "mobile": emp.get("mobile"), "email": emp.get("email"), "project_director": project.get("director"),
         "extension_ref": (ext or {}).get("ref_no"), "cabinet_until": f((cab or {}).get("approved_until")),
         # Sinhala letters (written by the program from the English record where the record has none)
@@ -649,52 +746,19 @@ def fill(template_path: str, out_path: str, values: dict) -> str:
 # ---------------------------------------------------------------------------
 # built-in formats
 # ---------------------------------------------------------------------------
-# English texts of the generic built-in formats (types the office has not given a format for)
-BODIES = {
-    "Appointment letter": (
-        "Appointment to the post of {{designation}} on contract basis – {{project}}",
-        ["With reference to your application and the interview held, I am pleased to inform you that you have been "
-         "selected for the post of {{designation}} in the {{project}} on contract basis, for the period from "
-         "{{from_date}} to {{to_date}} or until the completion of the project, whichever is earlier.",
-         "Your monthly salary will be Rs. {{salary}} ({{salary_scale}}).",
-         "You should report for duty to the Project Director, {{project}}, at {{work_place}} on or before {{report_by}}.",
-         "This appointment is temporary and is subject to the following conditions:\n"
-         "(a) either party may end the appointment by giving one month's notice or one month's salary in lieu of notice;\n"
-         "(b) this appointment does not entitle you to a permanent post in the National Water Supply & Drainage Board;\n"
-         "(c) you are bound by the Establishments Code and the rules and regulations of the Board;\n"
-         "(d) the appointment ends on {{to_date}} or on completion of the project, whichever is earlier.",
-         "Please confirm your acceptance by signing and returning the duplicate of this letter."]),
-    "Foreign travel approval": (
-        "Approval for foreign travel – {{title}} {{name}}, {{designation}}",
-        ["With reference to your request dated {{request_date}}, approval is granted for you to travel to {{country}} "
-         "from {{leave_from}} to {{leave_to}} for the purpose of {{purpose}}.",
-         "The period of absence ({{leave_days}} days) will be treated as {{leave_type}}.",
-         "This approval is subject to the following:\n"
-         "(a) the travel is at your own expense with no cost to the Board or the project;\n"
-         "(b) your duties are covered by {{covering_officer}} during your absence;\n"
-         "(c) you report back for duty on {{report_back}}.",
-         "Please inform the Project Director on your return."]),
-    "Other letter": ("{{subject}}", ["{{body}}"]),
-}
-
-
 def builtin_name(letter_type: str) -> str:
-    return "NWSDB format (built in)" if letter_type in OFFICIAL else "Built-in default"
+    return "NWSDB format (built in)"
 
 
 def builtin_template(letter_type: str, folder: str | None = None) -> str:
     """Writes the built-in format for `letter_type` to a .docx and returns its path."""
     from . import letter_formats
+    build = letter_formats.BUILDERS.get(letter_type)
+    if not build:
+        raise ValueError(f"There is no built-in format for “{letter_type}”.")
     folder = folder or os.path.join(tempfile.gettempdir(), "WSPStaff")
     os.makedirs(folder, exist_ok=True)
-    out = os.path.join(folder, f"Built-in {letter_type}.docx")
-    build = letter_formats.BUILDERS.get(letter_type)
-    if build:
-        return build(out)
-    subject, paras = BODIES.get(letter_type, BODIES["Other letter"])
-    note = (f"Built-in {letter_type.lower()} format – replace it with the approved NWSDB format in "
-            f"{theme.APP_SHORT}: Letters → Letter formats.")
-    return letter_formats.generic_letter(out, letter_type, subject, paras, note)
+    return build(os.path.join(folder, f"Built-in {letter_type}.docx"))
 
 
 def template_for(db, letter_type: str, template_id=None) -> tuple[str, str]:

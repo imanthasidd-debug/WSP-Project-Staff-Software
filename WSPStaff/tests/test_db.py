@@ -151,9 +151,9 @@ def test_letter_values_from_records_and_earlier_letters(db, tmp_path):
                      "end_date": "2026-12-31"})
     emp = db.get_employee(eid)
     v = letters.context(db, emp, db.get_project(pid), letter_type="Appointment letter")
-    assert (v["report_by"], v["mobile"], v["email"], v["project_director"]) == \
-        ("02 Jan 2024", "0770000000", "a@b.lk", "Eng. P. Director")
-    assert letters.context(db, emp, db.get_project(pid), letter_type="Service certificate")["report_by"] in ("", None)
+    assert (v["from_date"], v["to_date"], v["mobile"], v["email"], v["project_director"]) == \
+        ("02 Jan 2024", "31 Dec 2026", "0770000000", "a@b.lk", "Eng. P. Director")
+    assert v["period_si"] == "වසර තුනක" and v["salutation_si"] == "මහත්මයාණෙනි"
     # the office and region typed in a letter for another staff member at the same project and work place
     db.add_letter({"letter_no": "A/1", "letter_type": "Contract extension letter", "employee_id": other,
                    "fields": {"office_si": "අම්පාර", "region_si": "නැගෙනහිර", "subject": "not shared"}})
@@ -166,3 +166,7 @@ def test_letter_values_from_records_and_earlier_letters(db, tmp_path):
     db.add_letter({"letter_no": "A/3", "letter_type": "Contract extension letter", "employee_id": eid,
                    "fields": {"office_si": "අම්පාර කාර්යාලය"}})
     assert letters.remembered(db, emp)["office_si"] == "අම්පාර කාර්යාලය"
+    # the project office address typed in another staff member's appointment letter (same project)
+    db.add_letter({"letter_no": "A/4", "letter_type": "Appointment letter", "employee_id": away,
+                   "fields": {"project_address_si": "පහළ වීදිය,\nමහනුවර."}})
+    assert letters.remembered(db, emp)["project_address_si"] == "පහළ වීදිය,\nමහනුවර."

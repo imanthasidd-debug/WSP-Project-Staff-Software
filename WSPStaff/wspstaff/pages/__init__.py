@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
 
 from .. import theme
-from ..widgets import glyph_icon
+from ..widgets import FlowBar, glyph_icon
 
 
 def fill_combo(cb: QComboBox, items, all_label, keep=True):
@@ -75,8 +75,7 @@ class Page(QWidget):
         self.lay.setSpacing(10)
 
     def toolbar(self):
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
+        bar = FlowBar()                  # wraps onto a second line on a narrow screen
         self.lay.addLayout(bar)
         return bar
 

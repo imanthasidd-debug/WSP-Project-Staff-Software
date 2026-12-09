@@ -268,6 +268,7 @@ class SettingsPage(Page):
                        ("letter_signatory_designation_si", "Signing officer's designation (Sinhala)"),
                        ("letter_gm_name_si", "General Manager (Sinhala, approves extensions)"),
                        ("letter_gm_designation_si", "General Manager's designation (Sinhala)"),
+                       ("letter_cola", "Cost of living allowance (gratuity form)"),
                        ("letter_copies_to", "Copies to"), ("letter_prefix", "Letter number prefix")):
             w = QPlainTextEdit() if k in ("letter_copies_to", "letter_office_address") else QLineEdit()
             if isinstance(w, QPlainTextEdit):

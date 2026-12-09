@@ -11,13 +11,15 @@ from datetime import date
 from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPropertyAnimation, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
-                               QMenu, QPushButton, QSplashScreen, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QMenu, QPushButton, QScrollArea, QSplashScreen, QStackedWidget, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from . import logic, runtime, theme, updater
 from .db import Database
 from .dialogs import ChangePasswordDialog, FirstAdminDialog, LoginDialog, ask, choice, info
 from .runtime import LOG
-from .widgets import SETTINGS, Backdrop, Toast, app_logo_pixmap, glyph_icon, icon_button, splash_pixmap
+from .widgets import (SETTINGS, Backdrop, Toast, app_logo_pixmap, glyph_icon, icon_button, install_wheel_guard,
+                      splash_pixmap)
 
 PAGES = [  # key, label, icon, subtitle, section
     ("dashboard", "My work", "check", "What needs doing now – open it and finish it", "WORK"),
@@ -120,11 +122,12 @@ class MainWindow(QMainWindow):
         sb.setFixedWidth(SIDEBAR_W)
         self.sidebar = sb
         lay = QVBoxLayout(sb)
-        lay.setContentsMargins(12, 14, 12, 12)
+        lay.setContentsMargins(12, 10, 12, 8)
         lay.setSpacing(3)
         brand = QHBoxLayout()
-        logo = QLabel()
-        logo.setPixmap(app_logo_pixmap(42))
+        brand.setSpacing(8)
+        self.brand_logo = logo = QLabel()
+        logo.setPixmap(app_logo_pixmap(38))
         brand.addWidget(logo)
         bt = QVBoxLayout()
         bt.setSpacing(0)
@@ -136,25 +139,37 @@ class MainWindow(QMainWindow):
         bt.addWidget(self.brand_t)
         bt.addWidget(self.brand_s)
         brand.addLayout(bt, 1)
-        lay.addLayout(brand)
         self.side_toggle = QToolButton()
         self.side_toggle.setObjectName("SideToggle")
         self.side_toggle.setIcon(glyph_icon("menu", "#9FB6CF", 32))
         self.side_toggle.setToolTip("Collapse / expand the menu")
         self.side_toggle.setCursor(Qt.PointingHandCursor)
         self.side_toggle.clicked.connect(lambda: self.toggle_sidebar())
-        lay.addWidget(self.side_toggle, 0, Qt.AlignLeft)
+        brand.addWidget(self.side_toggle, 0, Qt.AlignTop)
+        lay.addLayout(brand)
+        lay.addSpacing(4)
         self.nav = QButtonGroup(self)
         self.nav.setExclusive(True)
         self.nav_btns, self.sec_lbls = {}, []
+        # the menu and the small figures scroll if the screen is too short for them
+        mid = QScrollArea()
+        mid.setObjectName("SideScroll")
+        mid.setWidgetResizable(True)
+        mid.setFrameShape(QFrame.NoFrame)
+        mid.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        mid_w = QWidget()
+        mid_w.setObjectName("SideInner")
+        outer_lay, lay = lay, QVBoxLayout(mid_w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(2)
+        mid.setWidget(mid_w)
+        outer_lay.addWidget(mid, 1)
         section = None
         for key, label, icon, _sub, sec in PAGES:
             if sec != section:
                 section = sec
-                if sec == "DATA":
-                    lay.addStretch(1)
                 s = QLabel(sec)
-                s.setStyleSheet("color: #5F7A98; font-size: 7.5pt; font-weight: 700; letter-spacing: 1px; padding: 8px 0 2px 10px;")
+                s.setStyleSheet("color: #5F7A98; font-size: 7.5pt; font-weight: 700; letter-spacing: 1px; padding: 4px 0 1px 10px;")
                 self.sec_lbls.append(s)
                 lay.addWidget(s)
             b = QPushButton(f"  {label}".replace("&", "&&"))
@@ -162,14 +177,17 @@ class MainWindow(QMainWindow):
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
             b.setIcon(glyph_icon(icon, "#9FB6CF", 32))
-            b.setMinimumHeight(40)
+            b.setFixedHeight(33)
             b.setToolTip(label)
             b.clicked.connect(lambda _=False, k=key: self.go(k))
             b._label = label
             self.nav.addButton(b)
             self.nav_btns[key] = b
             lay.addWidget(b)
-        lay.addSpacing(8)
+        lay.addStretch(1)
+        lay.addWidget(self._side_stats())
+        lay = outer_lay
+        lay.addSpacing(6)
         self.user_chip = QPushButton()
         self.user_chip.setObjectName("UserChip")
         self.user_chip.setCursor(Qt.PointingHandCursor)
@@ -184,6 +202,89 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.db_lbl)
         return sb
 
+    # small figures in the side bar: each opens the list behind it
+    STATS = (("active", "Active staff", "#7DD3FC"),
+             ("expired", "Contract expired", "#FCA5A5"),
+             ("end30", "Ending in 30 days", "#FDBA74"),
+             ("end90", "Ending in 90 days", "#FDE68A"),
+             ("queue", "Waiting for you", "#C4B5FD"),
+             ("letters", "Letters to issue", "#5EEAD4"))
+
+    def _side_stats(self):
+        box = QFrame()
+        box.setObjectName("SideStats")
+        v = QVBoxLayout(box)
+        v.setContentsMargins(4, 6, 4, 2)
+        v.setSpacing(0)
+        t = QLabel("AT A GLANCE")
+        t.setStyleSheet("color: #5F7A98; font-size: 7.5pt; font-weight: 700; letter-spacing: 1px; padding: 0 0 2px 6px;")
+        v.addWidget(t)
+        self.stat_rows = {}
+        for key, label, col in self.STATS:
+            b = QPushButton()
+            b.setObjectName("SideStat")
+            b.setCursor(Qt.PointingHandCursor)
+            h = QHBoxLayout(b)
+            h.setContentsMargins(6, 0, 6, 0)
+            h.setSpacing(8)
+            num = QLabel("–")
+            num.setFixedWidth(34)
+            num.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            num._col = col
+            num.setStyleSheet(f"color: {col}; font-weight: 700; font-size: 9.5pt; background: transparent;")
+            txt = QLabel(label)
+            txt.setStyleSheet("color: #B8CBE0; font-size: 8.5pt; background: transparent;")
+            for w in (num, txt):
+                w.setAttribute(Qt.WA_TransparentForMouseEvents)
+                h.addWidget(w)
+            h.addStretch(1)
+            b.setFixedHeight(21)
+            b.clicked.connect(lambda _=False, k=key: self._open_stat(k))
+            v.addWidget(b)
+            self.stat_rows[key] = (b, num)
+        self.side_stats = box
+        return box
+
+    def _stat_rules(self):
+        act = lambda e: (e.get("status") or "Active") == "Active"
+        days = lambda e: e.get("_days_left") if isinstance(e.get("_days_left"), (int, float)) else None
+        return {
+            "active": ("Active staff", act),
+            "expired": ("Contract expired – still active", lambda e: act(e) and days(e) is not None and days(e) < 0),
+            "end30": ("Contracts ending in 30 days", lambda e: act(e) and days(e) is not None and 0 <= days(e) <= 30),
+            "end90": ("Contracts ending in 90 days", lambda e: act(e) and days(e) is not None and 0 <= days(e) <= 90),
+            "age": ("Contract runs past the age limit", lambda e: act(e) and bool(e.get("_past_limit"))),
+            "records": ("Records to complete", lambda e: act(e) and bool(e.get("_issues"))),
+        }
+
+    def _update_stats(self):
+        if not hasattr(self, "stat_rows"):
+            return
+        rules = self._stat_rules()
+        n = {k: sum(1 for e in self.employees_all if pred(e)) for k, (_t, pred) in rules.items()}
+        n["queue"] = len(self.my_queue())
+        n["letters"] = sum(1 for x in self.extensions if x.get("status") == "Approved")
+        tips = {"queue": "Extension requests waiting for your action", "letters": "Approved extensions – letter to issue"}
+        for key, (b, num) in self.stat_rows.items():
+            num.setText(f"{n.get(key, 0):,}")
+            quiet = not n.get(key) and key != "active"
+            num.setStyleSheet(f"color: {'#5F7A98' if quiet else num._col}; font-weight: 700; font-size: 9.5pt; "
+                              "background: transparent;")
+            b.setEnabled(not quiet)
+            b.setToolTip((tips.get(key) or rules[key][0]) + " – click to open the list")
+
+    def _open_stat(self, key):
+        if key == "queue":
+            self.drill_extensions("mine")
+        elif key == "letters":
+            self.drill_extensions("letter")
+        elif key == "active":
+            self.go("staff")
+            self.pages["staff"]._clear_drill()
+        else:
+            title, pred = self._stat_rules()[key]
+            self.drill_staff(title, pred)
+
     def _header(self):
         w = QWidget()
         w.setObjectName("ContentArea")
@@ -195,20 +296,26 @@ class MainWindow(QMainWindow):
         self.page_title.setObjectName("PageTitle")
         self.page_sub = QLabel()
         self.page_sub.setObjectName("PageSubtitle")
+        self.page_sub.setWordWrap(True)                # wraps rather than widening the window
+        self.page_sub.setMinimumWidth(120)
         col.addWidget(self.page_title)
         col.addWidget(self.page_sub)
         hl.addLayout(col, 1)
         fb = QFrame()
         fb.setObjectName("FilterBar")
         fl = QHBoxLayout(fb)
-        fl.setContentsMargins(10, 4, 6, 4)
+        fl.setContentsMargins(8, 4, 6, 4)
         fl.setSpacing(6)
-        lbl = QLabel("PROJECT")
-        lbl.setObjectName("FilterLabel")
+        lbl = QLabel()
+        lbl.setPixmap(glyph_icon("filter", theme.MUTED, 32).pixmap(16, 16))
+        lbl.setToolTip("Project / cost centre shown on every page")
         fl.addWidget(lbl)
         self.f_proj = QComboBox()
-        self.f_proj.setMinimumWidth(240)
+        self.f_proj.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.f_proj.setMinimumContentsLength(14)
+        self.f_proj.setMinimumWidth(170)
         self.f_proj.setMaximumWidth(380)
+        self.f_proj.view().setMinimumWidth(360)
         self.f_proj.setToolTip("Show one project / cost centre on every page")
         fl.addWidget(self.f_proj)
         clr = QToolButton()
@@ -227,7 +334,9 @@ class MainWindow(QMainWindow):
         self.theme_btn.setToolTip("Switch to dark mode" if theme.MODE == "light" else "Switch to light mode")
         self.theme_btn.clicked.connect(lambda: self.set_theme("dark" if theme.MODE == "light" else "light"))
         hl.addWidget(self.theme_btn)
-        r = icon_button("Refresh", "refresh", tooltip="Reload data (F5)")
+        r = QToolButton()
+        r.setIcon(glyph_icon("refresh", theme.LINK, 32))
+        r.setToolTip("Reload data (F5)")
         r.clicked.connect(self.reload)
         hl.addWidget(r)
         self.b_primary = icon_button("Add", "add", primary=True)
@@ -242,8 +351,9 @@ class MainWindow(QMainWindow):
             b.setText("" if not collapsed else f"  {b._label}".replace("&", "&&"))
         if collapsed:
             self._update_badges()
-        for w in (self.brand_t, self.brand_s, self.db_lbl, *self.sec_lbls):
+        for w in (self.brand_t, self.brand_s, self.brand_logo, self.side_stats, *self.sec_lbls):
             w.setVisible(collapsed)
+        self.db_lbl.setVisible(collapsed and bool(self.scope))
         self.user_chip.setVisible(collapsed)
         self.settings.setValue("sidebar_collapsed", not collapsed)
         if not animate:
@@ -448,12 +558,14 @@ class MainWindow(QMainWindow):
 
     def _update_status(self):
         u = self.user
-        self.user_chip.setText(f"{u.get('full_name') or u['username']}\nLevel {self.level} – {logic.ROLES.get(self.level)}")
-        self.user_chip.setToolTip("Change password, theme or sign out")
-        active = sum(1 for e in self.employees_all if e.get("status") == "Active")
-        self.db_lbl.setText(f"● {active} active staff · v{theme.VERSION}" + (" · limited view" if self.scope else ""))
+        self.user_chip.setText(f"{u.get('full_name') or u['username']} · Level {self.level}")
+        self.user_chip.setToolTip(f"Level {self.level} – {logic.ROLES.get(self.level)}\n"
+                                  f"Change password, theme or sign out\nVersion {theme.VERSION}")
+        self.db_lbl.setText("● Limited view: your projects only" if self.scope else "")
         self.db_lbl.setToolTip(self.db.path)
+        self.db_lbl.setVisible(bool(self.scope) and self.sidebar.width() >= SIDEBAR_W - 10)
         self._update_badges()
+        self._update_stats()
         self._update_primary()
 
     def _update_primary(self):
@@ -860,6 +972,7 @@ def run():
     app.setWindowIcon(QIcon(app_logo_pixmap(256)))
     app.setQuitOnLastWindowClosed(True)
     theme.detect_icon_font()
+    install_wheel_guard(app)
     ctrl = Controller(app)
     if not ctrl.start():
         return 0

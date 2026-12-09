@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QCompleter, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from .. import logic, theme
-from ..widgets import Card, DataTable, icon_button, scroll_page
+from ..widgets import Card, DataTable, FlowBar, icon_button, scroll_page
 
 DISMISS_KEY = "work_not_needed"
 END_LETTER_STATUSES = ("Resigned", "Contract ended", "Vacated post", "Terminated", "Retired")
@@ -43,8 +43,7 @@ class Section(Card):
         self.count = QLabel()
         self.count.setObjectName("CountChip")
         self.head.insertWidget(1, self.count)
-        self.bar = QHBoxLayout()
-        self.bar.setSpacing(8)
+        self.bar = FlowBar()
         self.bar.addStretch(1)
         self.lay.addLayout(self.bar)
         self.table = DataTable(columns, table_id=None, multi=multi, widths=widths or {})
@@ -68,7 +67,8 @@ class Section(Card):
         n = len(rows)
         self.count.setText(str(n))
         shown = min(max(n, 1), MAX_ROWS)
-        self.table.setFixedHeight(38 + shown * 34 + 4)
+        head = max(self.table.table.horizontalHeader().height(), 34)
+        self.table.setFixedHeight(head + shown * 34 + 4 + 14)      # room for the sideways scroll bar too
         self.setVisible(bool(rows))
         if rows:
             self.table.table.selectRow(0)
@@ -108,8 +108,7 @@ class WorkPage(QWidget):
         self.find.setCompleter(self.completer)
         tl.addWidget(self.find, 1)
         top.lay.addLayout(tl)
-        ql = QHBoxLayout()
-        ql.setSpacing(8)
+        ql = FlowBar()
         self.quick = []
         for text, icon, perm, slot in (
                 ("New appointment", "addperson", "edit_staff", lambda: main.open_employee(None)),
@@ -127,8 +126,7 @@ class WorkPage(QWidget):
         lay.addWidget(top)
 
         # ---------------------------------------------------------------- counts (jump to a list)
-        self.chips_row = QHBoxLayout()
-        self.chips_row.setSpacing(8)
+        self.chips_row = FlowBar()
         self.chips = {}
         lay.addLayout(self.chips_row)
 

@@ -3,11 +3,11 @@ each with its documents (PDF scans) and the projects it applies to; and the sear
 circulars built into the program (Circular texts)."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QTabWidget, QVBoxLayout, QWidget
 
 from .. import logic
 from ..dialogs import ask, error
-from ..widgets import DataTable, icon_button
+from ..widgets import DataTable, FlowBar, icon_button
 from . import Page, fill_combo, search_box
 from .circular_reader import CircularReader
 
@@ -30,7 +30,7 @@ class LibraryPage(Page):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 10, 0, 0)
-        bar = QHBoxLayout()
+        bar = FlowBar()
         self.search = search_box("Search decision No., subject, project…")
         self.search.textChanged.connect(lambda t: self.cab.proxy.set_text(t))
         bar.addWidget(self.search, 2)
@@ -58,7 +58,7 @@ class LibraryPage(Page):
         w2 = QWidget()
         l2 = QVBoxLayout(w2)
         l2.setContentsMargins(0, 10, 0, 0)
-        bar2 = QHBoxLayout()
+        bar2 = FlowBar()
         self.c_search = search_box("Search circular No., subject, summary…")
         self.c_search.textChanged.connect(lambda t: self.circ.proxy.set_text(t))
         bar2.addWidget(self.c_search, 2)

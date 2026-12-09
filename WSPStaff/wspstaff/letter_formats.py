@@ -1,14 +1,13 @@
 """The built-in letter formats, written as Word (.docx) files with {{fields}}.
 
-Four of them reproduce the Water Supply Projects Division's own letters:
+Each one reproduces a letter or form the Water Supply Projects Division gave as its own format:
 
+* Appointment letter (contract appointment) – Sinhala, on the letter head, with the acceptance slip
 * Contract extension letter (O&M staff) – Sinhala
 * Service certificate – English, on the division's letter head
 * End of service letter (the "resigned letter") – Sinhala, on the letter head
 * Release letter – Sinhala, on the letter head
-
-The appointment, foreign travel and "other" letters use the same letter head with English text until the office
-uploads its own formats.
+* Gratuity particulars – the two-page form for a gratuity under the Payment of Gratuity Act No. 12 of 1983
 
 Sinhala text is set in Nirmala UI, which comes with Windows 10 and 11, as Word's complex-script font: Word uses it
 for Sinhala characters, while numbers and references in the same line keep the Latin font (Calibri or Times New
@@ -404,33 +403,232 @@ def release_letter(path: str) -> str:
     return d.save(path)
 
 
-# ---------------------------------------------------------------------------
-# generic English formats (until the office uploads its own)
-# ---------------------------------------------------------------------------
-def generic_letter(path: str, letter_type: str, subject: str, paras: list[str], footer_note: str) -> str:
-    d = _Doc("Calibri", 11.5, top=0.8)
+def appointment_letter(path: str) -> str:
+    """කොන්ත්‍රාත් පදනම මත පත් කිරීම – appointment of project staff on contract (Sinhala, on the letter head)."""
+    d = _Doc("Calibri", 11, top=0.8, right=2.54)
     letterhead(d)
-    ref_line(d, "My No: ")
-    d.p("{{title}} {{name}}\n{{designation}}\n{{work_place}}", after=10)
-    d.p("Dear {{salutation}},", after=6)
-    d.p(subject, bold=True, underline=True, after=10)
-    for i, text in enumerate(paras, start=1):
-        d.p(f"{i:02d}.  {text}" if len(paras) > 1 else text, align=JUSTIFY, after=6)
-    d.gap(36)
-    d.p("………………………………………")
-    d.p("{{signatory_name}}", bold=True)
-    d.p("{{signatory_designation}}")
-    d.p("{{signatory_for}}", after=14)
-    d.p("Copies to:", bold=True, size=10)
-    d.p("{{copies_to}}", size=10)
-    fp = d.doc.sections[0].footer.paragraphs[0]
-    _style_run(fp.add_run(footer_note), size=7, color="94A3B8")
+    ref_line(d)
+    addressee_si(d)
+    d.p("{{salutation_si}},", before=18, after=12)
+    d.p("කොන්ත්‍රාත් පදනම මත {{designation_si}} තනතුරකට පත් කිරීම", bold=True, underline=True, align=CENTER,
+        after=12)
+    d.p("{{interview_date:month_si}} මස පැවති සම්මුඛ පරීක්ෂණයේ ප්‍රතිඵල මත වහාම ක්‍රියාත්මක වන පරිදි ඔබ "
+        "{{project_si}} යටතේ {{designation_si}} තනතුරකට හුදෙක්ම කොන්ත්‍රාත් පදනම මත {{period_si}} කාලයක් සඳහා පත් "
+        "කර ඇති බැව් සතුටින් දන්වමි. මෙම {{period_si}} සේවා කාලය ඔබ සේවයට වාර්තා කළ දින සිට ආරම්භ වේ.",
+        align=JUSTIFY, after=11)
+    for no, text in (
+            ("02.", "ඔබගේ සේවා යෝජකයා වනුයේ ඉහත ව්‍යාපෘතියේ ව්‍යාපෘති අධ්‍යක්ෂකවරයාය. පරිපාලනමය අවශ්‍යතාවය මත "
+                    "වැටුප් ගෙවීම් කටයුතු, සේවක අර්ථ සාධක අරමුදල් කටයුතු හා සේවා නියුක්තිකයින්ගේ භාර අරමුදල් කටයුතු "
+                    "ජාතික ජලසම්පාදන හා ජලාපවහන මණ්ඩලයේ පවතින පද්ධතීන් හරහා සිදු කරනු ඇත."),
+            ("03.", "තාවකාලික කොන්ත්‍රාත් පත්වීම් කාල සීමාව තුළ ඔබට පවරනු ලබන රාජකාරී මොනවාද යන්න ඔබ අනුයුක්ත "
+                    "කරන අංශයේ අංශ ප්‍රධානියා විසින් තීරණය කරනු ඇත. එම පත්වීම හේතුවෙන් ඔබට කිසි ලෙසකින් වත් ස්ථිර "
+                    "තනතුරක් ලැබීමට හිමිකමක් නොලබන අතර, ස්ථිර සේවකයින් ලබන වෙනත් වරප්‍රසාද හා අයිතිවාසිකම් "
+                    "භුක්තිවිඳීමට ඔබ හිමිකමක් නොලබනු ඇත. තාවකාලිකව පවරනු ලබන රාජකාරීන් ඉටු කෙරෙන කාල සීමාව තුළ "
+                    "ඔබගේ සේවයට පැමිණීම, වැඩ හා හැසිරීම පිළිබඳව මණ්ඩලය සෑහීමකට පත් නොවුණහොත් පෙර කල් දීමක් ඇතිව හෝ "
+                    "නැතිව කොන්ත්‍රාත් ගිවිසුම අවලංගු කරනු ලැබේ."),
+            ("04.", "ඔබට සියලු දීමනා සහිතව රු. {{salary}} ක මාසික දීමනාවක් ගෙවනු ලැබේ. (මීට අමතරව ඔබට ජීවන "
+                    "වියදම් දීමනාවද ගෙවනු ලැබේ.)"),
+            ("05.", "රාජකාරී සඳහා ඔබ ව්‍යාපෘති අධ්‍යක්ෂක ({{project_short_si}}) වෙත අනුයුක්ත කරන අතර, රාජකාරී සඳහා "
+                    "වාර්තා කිරීමට ප්‍රථම ඔබගේ සහතික පත්‍ර, ඒවායේ සහතික පිටපත් ව්‍යාපෘති අධ්‍යක්ෂක "
+                    "({{project_short_si}}) වෙත භාරදී අර්ථ සාධක අරමුදල් කටයුතු සඳහා අවශ්‍ය ආකෘති පත්‍ර එදිනට අත්සන් "
+                    "කර ආපසු භාරදිය යුතුවේ."),
+            ("06.", "ඔබ සේවක අර්ථ සාධක අරමුදලට දායකවිය යුතු අතර, ඔබ සේවයේ යෙදී සිටින තෙක් 1958 අංක 15 දරණ "
+                    "සේවක අර්ථ සාධක පනත යටතේ එහි සාමාජිකත්වය දැරිය යුතුවේ. ඔබ විසින් මෙම අරමුදලට ඔබගේ මාසික "
+                    "දීමනාවෙන් 8% ගෙවිය යුතු අතර, ව්‍යාපෘතිය විසින් 12%ක මුදලක් ගෙවනු ලැබේ. මීට අමතරව 3%ක මුදලක් "
+                    "ඔබ වෙනුවෙන් සේවා නියුක්තිකයින්ගේ භාර අරමුදලට ගෙවනු ලැබේ."),
+            ("07.", "නියමිත රාජකාරී විශ්වාස ලෙස හා අවංක ලෙස ඉටු කරන බවට ඇපවීම පිණිස කිසියම් මුදලක් තබන ලෙස "
+                    "ඔබට නියම කරනු ලැබුවහොත්, ඇප මුදල ඔබ විසින් තැබිය යුතු වේ. ඔබ මෙම පත්වීමේ සඳහන් කොන්දේසි "
+                    "වලට යටත්ව භාර ගන්නේ නම් මේ සමඟ එවනු ලබන දෙවන පිටපත අත්සන් කර අංශ ප්‍රධානියා මඟින් ආපසු "
+                    "එවිය යුතුවේ."),
+            ("08.", "ඔබගේ සේවා නියුක්තිය පිළිබඳ කොන්ත්‍රාත්තුව කවර හෝ පක්ෂයක් විසින් හෝ ලිත් මසක දැනුම්දීමකින් "
+                    "හෝ එසේ දැනුම් දීම වෙනුවෙන් මසක වැටුප් ගෙවීමෙන් හෝ අවසන් කිරීමේ කොන්දේසියට යටත්වේ."),
+            ("09.", "මෙම ලිපියේ සඳහන් දින සිට දෙසතියක් ඇතුළත ඔබ විසින් මෙම ලිපියේ සඳහන් කොන්දේසිවලට යටත්ව "
+                    "නියම කර ඇති ස්ථානයේ ඉහත සඳහන් තනතුර භාර ගන්නා / නොගන්නා බවද දැන්විය යුතුය. එසේ "
+                    "නොකළහොත් දෙසතියක් ඇතුළත මෙම පත්වීම අවලංගුවේ. සේවා ස්ථානය වෙනස් වීම සඳහා කරන ඉල්ලීම් "
+                    "සලකා බලනු නොලැබේ. ඔබ සේවයට වාර්තා කළයුතු ලිපිනය පහත දක්වා ඇත.")):
+        d.p(f"{no}\t{text}", align=JUSTIFY, left=1.27, first=-1.27, tabs=[1.27], after=11)
+    # where to report: the project office
+    for line in ("ව්‍යාපෘති අධ්‍යක්ෂ", "{{project_si}}", "ජාතික ජලසම්පාදන හා ජලාපවහන මණ්ඩලය"):
+        d.p(line, bold=True, left=2.5, keep_next=True)
+    d.p("{{project_address_si}}", bold=True, left=2.5, after=22)
+    d.p("මෙයට විශ්වාසී", keep_next=True)
+    d.gap(56)
+    d.p("{{signatory_name_si}}", keep_next=True)
+    d.p("{{signatory_designation_si}}", after=24)
+    d.p("පිටපත්", after=10, keep_next=True)
+    copies(d, [("1.", "නියෝජ්‍ය සාමාන්‍යාධිකාරී (මුදල්)", "දැන ගැනීම සඳහා"),
+               ("2.", "නියෝජ්‍ය සාමාන්‍යාධිකාරී (අ/විගණන)", "දැන ගැනීම සඳහා"),
+               ("3.", "ව්‍යාපෘති අධ්‍යක්ෂක ({{project_short_si}})",
+                "රාජකාරියට වාර්තා කළ පසු මා වෙත නව ආකෘතියට අනුව දැන්වීමට")],
+           indent=0.63, widths=[0.64, 7.43, 7.2])
+    # the acceptance slip, cut off and returned by the staff member
+    cut = d.p("", before=10, after=24, keep_next=True)
+    _border(cut, "bottom", "dashSmallGap", sz=4, space=1)
+    d.p("ඉහත කොන්දේසි පිළිගෙන ....................... දින ඉහත තනතුරේ රාජකාරියට වාර්තා කරමි / "
+        "නොකරමි.", after=30, keep_next=True)
+    for i, lbl in enumerate(("අත්සන", "නම", "දිනය")):
+        d.p(f"{lbl}\t........................................................", tabs=[2.5], after=0 if i == 2 else 28,
+            keep_next=i < 2)
     return d.save(path)
 
 
+DOTS = "…………………"
+
+
+def gratuity_form(path: str) -> str:
+    """PARTICULARS FOR THE AWARD OF A GRATUITY UNDER ACT NO. 12 OF 1983 – two pages, English."""
+    d = _Doc(TNR, 12, top=1.8, right=2.0, bottom=1.5, left=2.2)
+    for line in ("PARTICULARS FOR THE AWARD OF A GRATUITY", "UNDER ACT NO. 12 OF 1983",
+                 "(To be furnished by Subject Clerk in triplicate)"):
+        d.p(line, bold=True, align=CENTER)
+    d.gap(20)
+
+    def rows(t, items, first=True, after=12):
+        """Fill table `t`: one row per item (a tuple of cell texts; a cell may be a list of parts)."""
+        out = []
+        for i, item in enumerate(items):
+            cells = t.rows[0].cells if first and i == 0 else d.add_row(t).cells
+            for c, text in zip(cells, item):
+                if text is None:
+                    continue
+                parts = text if isinstance(text, list) else [text]
+                d.p(*parts, cell=c, after=after)
+            out.append(cells)
+        return out
+
+    # 1 – 5: the staff member
+    t = d.table([0.8, 9.2, 6.8], tight=True)
+    r = rows(t, [("1", "P.F. No : {{personal_file_no}}", "Emp. No. {{emp_no}}"),
+                 ("2", "Name of Employee : {{title}} {{name}}", None),
+                 ("3", "Address : {{address}}", None),
+                 ("4", "Post last held : {{designation}}", ""),
+                 ("5", "Period of service under the\nBoard of not less than 5 yrs.",
+                  "Date of Appointment : {{appointment_date:dmy}}\nDate of {{leaving_kind}} : {{service_end:dmy}}")])
+    place = r[1][2].merge(r[2][2])
+    d.p(("Work Place : {{work_place}}\n{{project}}", {"size": 11}), cell=place, after=12)
+    d.p("(Delete inappropriate words)", cell=r[4][2], after=16)
+
+    # 6: salary last drawn
+    t = d.table([0.8, 1.1, 5.6, 4.3, 0.6, 4.4], tight=True)
+    r = rows(t, [("6", None, None, None, None, None)], after=0)
+    head = r[0][1].merge(r[0][2])
+    d.p("Particulars of Salary /\n    wage last drawn", cell=head, after=0)
+    d.p("Per Month /\n(Monthly Salaries)\n(Rs. Cts.)", cell=r[0][3], align=CENTER, after=4)
+    d.p("Per Day\n(Daily Paid)\n(Rs. Cts.)", cell=r[0][5], align=CENTER, after=4)
+    items = [("I)", "Basic Salary (Consolidated / Wage)", "{{salary}}"),
+             ("II)", "Cost of Living Allowance", "{{cola}}"),
+             ("", "Professional Allowance", "{{professional_allowance}}"),
+             ("", [("Similar Allowances", {"bold": True, "underline": True})], ""),
+             ("", "a)  Compensatory Allowance", "{{compensatory_allowance}}"),
+             ("", "", DOTS)]
+    for roman, what, month in items:
+        cells = d.add_row(t).cells
+        d.p(roman, cell=cells[1], after=2)
+        d.p(*(what if isinstance(what, list) else [what]), cell=cells[2], after=2)
+        d.p(month, cell=cells[3], align=CENTER, after=2)
+        d.p(DOTS if month else "", cell=cells[5], align=CENTER, after=2)
+    cells = d.add_row(t).cells
+    d.p("Total", cell=cells[2], align=CENTER, before=4)
+    d.p("{{total_salary}}", cell=cells[3], align=CENTER, before=4)
+    for c in (cells[3], cells[5]):
+        _cell_border(c, top="single", bottom="double")
+    d.gap(16)
+
+    # 7: breaks in service, then the clerks' initials and the notes
+    t = d.table([0.8, 16.0], tight=True)
+    rows(t, [("7", "Breaks in Service, if any :  {{service_breaks}}")])
+    d.p("\tFrom\tTo\tReasons", bold=True, tabs=[2.0, 8.6, 13.6], before=6, after=14)
+    d.p("Intls. & date of Subject Clerk :", after=48)
+    hro = d.p("Intls. & date of HRO (after checking above particulars)")
+    _border(hro, "bottom", "single", sz=6, space=1)
+    t = d.table([1.7, 1.0, 14.1], tight=True)
+    rows(t, [("Note :", "(a)", "Gratuity is payable within 30 days of termination of service"),
+             ("", "(b)", "One copy to be retained in Personal File"),
+             ("", "(c)", "Two copies to be given for calculation of gratuity")], after=0)
+
+    # page 2: the calculation
+    two = d.p("- 02 -", align=CENTER, after=14)
+    two.paragraph_format.page_break_before = True
+    t = d.table([0.8, 7.4, 1.4, 0.8, 6.4], tight=True)
+    r = rows(t, [("1", None, None, None, None)], after=4)
+    d.p("No. of completed years of service under the Board\n(12 months to be reckoned as one year)",
+        cell=r[0][1].merge(r[0][4]), after=4)
+    yrs = d.table([0.8, 4.6, 4.6, 6.8], tight=True)
+    u = {"underline": True}
+    rows(yrs, [("", [("From", u)], [("To", u)], [("No. of completed years", u)]),
+               ("", "{{appointment_date:dmy}}", "{{service_end:dmy}}", "{{completed_years}}")], after=0)
+    for row in yrs.rows:
+        for c in row.cells[1:3]:
+            c.paragraphs[0].alignment = CENTER
+    d.gap(14)
+    t = d.table([0.8, 7.4, 1.4, 0.8, 6.4], tight=True)
+    r = rows(t, [("2", "Rate of Gratuity for each\nyear of completed service", "Rs.", "-", "{{gratuity_rate}}"),
+                 ("3", "Gross amount of Gratuity due", "Rs.", "-", "{{gratuity_gross}}"),
+                 ("4", ["Deduction, if any, in the case of an employee whose services have been terminated for "
+                        "reasons of fraud, wilful damage to property or causing the loss of goods, articles or "
+                        "property, ", ("to the extent of the damage or loss caused by him", u)], "Rs.", "",
+                  "{{deduction}}"),
+                 ("5", "Net amount of Gratuity payable :", "Rs.", "-", [("{{gratuity_net}}", {"bold": True})]),
+                 ("6", ["Intls. and date of ", ("Gratuity Clerk", u)], "", "", ""),
+                 ("7", ["Intls. and date of ", ("Staff Officer", u), "\nafter checking :\t", ("Correct", u)], "", "",
+                  ""),
+                 ("8", "Addl. GM's approval with Intls. and\ndate", "", "", "Approved."),
+                 ("9", ["Names and addresses of Heirs, in the\nevent of death before ", ("receiving payment", u)],
+                  "", "", ""),
+                 ("10", "Date of payment", ":", "", ""),
+                 ("11", "Bank Details : {{bank_details}}", None, None, None)], after=14)
+    rate_cell = r[0][4]
+    rate_cell.paragraphs[-1].paragraph_format.space_after = Pt(2)
+    d.p("Half a month's salary last drawn in the case of a monthly ", ("rated", u), " employee ", ("or", u),
+        " 14 days' salary in the case of any other employee. (Note : Total of item 6 overleaf is to be taken as ",
+        ("monthly", u), " salary for this purpose.)", cell=rate_cell, size=11, after=14)
+    r[6][1].paragraphs[0].paragraph_format.tab_stops.add_tab_stop(Cm(3.0))
+    bank = r[9][1].merge(r[9][4])
+    bank.paragraphs[0].paragraph_format.left_indent = Cm(3.0)
+    bank.paragraphs[0].paragraph_format.first_line_indent = Cm(-3.0)
+    # the register number, small at the foot of each page, to match the paper with the letters register
+    fp = d.doc.sections[0].footer.paragraphs[0]
+    fp.alignment = RIGHT
+    _style_run(fp.add_run("{{letter_no}}"), size=8, color="7F7F7F")
+    return d.save(path)
+
+
+def _border(par, side="bottom", val="single", sz=6, space=1, color="000000"):
+    """A line along one side of a paragraph (val: single, dashed, double…)."""
+    ppr = par._p.get_or_add_pPr()
+    bdr = ppr.find(qn("w:pBdr"))
+    if bdr is None:
+        bdr = _insert_ordered(ppr, OxmlElement("w:pBdr"), _PPR_ORDER)
+    b = OxmlElement(f"w:{side}")
+    for k, v in (("val", val), ("sz", str(sz)), ("space", str(space)), ("color", color)):
+        b.set(qn("w:" + k), v)
+    bdr.append(b)
+
+
+_TCPR_ORDER = ["cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar",
+               "textDirection", "tcFitText", "vAlign", "hideMark"]
+
+
+def _cell_border(cell, **sides):
+    """Lines on the sides of a table cell, e.g. top="single", bottom="double" (an accounts total)."""
+    tcpr = cell._tc.get_or_add_tcPr()
+    b = tcpr.find(qn("w:tcBorders"))
+    if b is None:
+        b = _insert_ordered(tcpr, OxmlElement("w:tcBorders"), _TCPR_ORDER)
+    for side in ("top", "left", "bottom", "right"):
+        if side in sides:
+            e = OxmlElement(f"w:{side}")
+            for k, v in (("val", sides[side]), ("sz", "6" if sides[side] == "single" else "4"), ("space", "0"),
+                         ("color", "000000")):
+                e.set(qn("w:" + k), v)
+            b.append(e)
+
+
 BUILDERS = {
+    "Appointment letter": appointment_letter,
     "Contract extension letter": extension_letter,
     "Service certificate": service_certificate,
     "End of service letter": end_of_service_letter,
     "Release letter": release_letter,
+    "Gratuity particulars": gratuity_form,
 }

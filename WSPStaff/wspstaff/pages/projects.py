@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date
 
-from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFileDialog, QTabWidget, QVBoxLayout, QWidget
 
 from .. import logic
 from ..dialogs import error
-from ..widgets import DataTable, icon_button
+from ..widgets import DataTable, FlowBar, icon_button
 from . import Page, fill_combo, search_box
 
 P_COLS = [("cost_centre", "Cost centre", "text"), ("name", "Project / cost centre", "text"),
@@ -99,8 +99,7 @@ class ProjectsPage(Page):
         self.tabs.addTab(w2, "Approved cadre (MSD / DMS)")
 
     def _bar(self, lay):
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
+        bar = FlowBar()
         lay.addLayout(bar)
         return bar
 

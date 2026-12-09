@@ -4,14 +4,17 @@ from __future__ import annotations
 import os
 from datetime import date
 
-from PySide6.QtCore import (QAbstractTableModel, QDate, QEvent, QModelIndex, QPointF, QPropertyAnimation,
-                            QRectF, QSettings, QSize, QSortFilterProxyModel, Qt, QTimer, Signal)
+from PySide6.QtCore import (QAbstractTableModel, QDate, QEvent, QModelIndex, QObject, QPoint, QPointF,
+                            QPropertyAnimation, QRect, QRectF, QSettings, QSize, QSortFilterProxyModel, Qt, QTimer,
+                            Signal)
 from PySide6.QtGui import (QColor, QFont, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QRadialGradient, QShortcut)
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCalendarWidget, QCheckBox, QDateEdit, QFrame,
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox,
+                               QApplication, QCalendarWidget, QCheckBox, QComboBox, QDateEdit, QFrame,
                                QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QMenu, QPushButton, QStyle, QStyledItemDelegate,
-                               QTableView, QToolButton, QVBoxLayout, QWidget, QWidgetAction)
+                               QLabel, QLayout, QLineEdit, QMenu, QPushButton, QScrollBar, QStyle, QStyledItemDelegate,
+                               QSpacerItem, QStyleOptionViewItem, QTableView, QToolButton, QToolTip, QVBoxLayout,
+                               QWidget, QWidgetAction, QWidgetItem)
 
 from . import logic, theme
 
@@ -559,6 +562,23 @@ class FlagsDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+class FullTextDelegate(QStyledItemDelegate):
+    """Plain cells: a cell too narrow for its text shows the whole text when the mouse rests on it."""
+
+    def helpEvent(self, ev, view, option, index):
+        if ev.type() == QEvent.ToolTip and index.isValid():
+            text = index.data(Qt.DisplayRole)
+            tip = index.data(Qt.ToolTipRole)
+            if text and not tip:
+                opt = QStyleOptionViewItem(option)
+                self.initStyleOption(opt, index)
+                room = view.visualRect(index).width() - 14
+                if opt.fontMetrics.horizontalAdvance(str(text)) > room:
+                    QToolTip.showText(ev.globalPos(), str(text), view)
+                    return True
+        return super().helpEvent(ev, view, option, index)
+
+
 # ---------------------------------------------------------------------------
 # DataTable: table + empty state + column chooser + copy + saved layout
 # ---------------------------------------------------------------------------
@@ -594,13 +614,17 @@ class DataTable(QWidget):
         tv.setEditTriggers(QAbstractItemView.NoEditTriggers)
         tv.verticalHeader().setVisible(False)
         tv.verticalHeader().setDefaultSectionSize(34)
-        tv.setShowGrid(False)
+        tv.setShowGrid(True)                           # thin lines between the cells
         tv.setWordWrap(False)
+        tv.setTextElideMode(Qt.ElideRight)
+        self._plain = FullTextDelegate(tv)
+        tv.setItemDelegate(self._plain)
         tv.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         tv.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         hh = tv.horizontalHeader()
         hh.setHighlightSections(False)
-        hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap)   # long titles go on two lines
+        hh.setMinimumSectionSize(44)
         hh.setSectionsMovable(True)
         hh.setContextMenuPolicy(Qt.CustomContextMenu)
         hh.customContextMenuRequested.connect(lambda pos: self.column_menu(hh.mapToGlobal(pos)))
@@ -637,12 +661,75 @@ class DataTable(QWidget):
         self._save_timer.setSingleShot(True)
         self._save_timer.timeout.connect(self.save_state)
         self._apply_defaults()
-        self.restore_state()
-        hh.sectionResized.connect(lambda *_: self._save_timer.start(800))
+        self._fitted = self.restore_state()           # a layout the officer saved is kept; else fitted to the data
+        self._head_timer = QTimer(self)
+        self._head_timer.setSingleShot(True)
+        self._head_timer.timeout.connect(self._fit_header_height)
+        hh.sectionResized.connect(lambda *_: (self._save_timer.start(800), self._head_timer.start(60)))
         hh.sectionMoved.connect(lambda *_: self._save_timer.start(800))
+        self._fit_header_height()
+
+    LAYOUT_VERSION = "2"                              # saved layouts of older versions are not restored
 
     def _sig(self):
-        return "|".join(c[0] for c in self.columns)
+        return self.LAYOUT_VERSION + "|" + "|".join(c[0] for c in self.columns)
+
+    # ------------------------------------------------------------------ widths that show everything
+    def _header_font(self) -> QFont:
+        f = QFont(self.table.font())
+        f.setBold(True)
+        return f
+
+    def _header_need(self, label: str) -> int:
+        """Width a column title needs: on at most two lines, never splitting a word."""
+        from PySide6.QtGui import QFontMetrics
+        fm = QFontMetrics(self._header_font())
+        words = label.replace("\n", " ").split()
+        whole = fm.horizontalAdvance(" ".join(words))
+        longest = max((fm.horizontalAdvance(w) for w in words), default=0)
+        best = whole
+        for cut in range(1, len(words)):                # the narrowest split into two lines
+            a, b = " ".join(words[:cut]), " ".join(words[cut:])
+            best = min(best, max(fm.horizontalAdvance(a), fm.horizontalAdvance(b)))
+        return max(best, longest) + 26                  # padding and the sort arrow
+
+    def fit_columns(self, max_text=380):
+        """Each visible column as wide as its title and its longest value (looked at in the first 400 rows),
+        long text columns kept to `max_text` pixels (the rest shows when the mouse rests on a cell)."""
+        from PySide6.QtGui import QFontMetrics
+        fm = QFontMetrics(self.table.font())
+        chip_fm = QFontMetrics(ufont(8.5, QFont.Bold))
+        rows = self.model.rows[:400]
+        for i, (key, label, kind) in enumerate(self.columns):
+            if self.table.isColumnHidden(i) or key == self.stretch_key:
+                continue
+            need = self._header_need(label)
+            if kind == "flags":
+                w = max(need, 62)
+            elif kind == "chip":
+                w = max([need] + [chip_fm.horizontalAdvance(str(r.get(key) or "")) + 44 for r in rows])
+            else:
+                texts = [self.model.display(r, key, kind) for r in rows]
+                w = max([need] + [fm.horizontalAdvance(t) + 22 for t in texts if t])
+            cap = max(max_text, self.widths.get(key, 0)) if kind == "text" else 420
+            self.table.setColumnWidth(i, int(min(w, cap)))
+        self._fit_header_height()
+
+    def _fit_header_height(self):
+        """One line of column titles, or two when a title has to wrap to fit its column."""
+        from PySide6.QtGui import QFontMetrics
+        hh = self.table.horizontalHeader()
+        fm = QFontMetrics(self._header_font())
+        lines = 1
+        for i, (_key, label, _kind) in enumerate(self.columns):
+            if self.table.isColumnHidden(i):
+                continue
+            if "\n" in label or fm.horizontalAdvance(label) + 24 > self.table.columnWidth(i):
+                lines = 2
+                break
+        h = fm.height() * lines + 16
+        if hh.height() != h:
+            hh.setFixedHeight(h)
 
     def _apply_defaults(self):
         hh = self.table.horizontalHeader()
@@ -652,14 +739,15 @@ class DataTable(QWidget):
             if key == self.stretch_key:
                 hh.setSectionResizeMode(i, QHeaderView.Stretch)
 
-    def restore_state(self):
+    def restore_state(self) -> bool:
         if not self.table_id:
-            return
+            return False
         s = QSettings(*SETTINGS)
         if s.value(f"tables/{self.table_id}/sig") == self._sig():
             st = s.value(f"tables/{self.table_id}/state")
             if st is not None:
-                self.table.horizontalHeader().restoreState(st)
+                return bool(self.table.horizontalHeader().restoreState(st))
+        return False
 
     def save_state(self):
         if not self.table_id:
@@ -675,10 +763,14 @@ class DataTable(QWidget):
             if vi != i:
                 hh.moveSection(vi, i)
         self._apply_defaults()
+        self.fit_columns()
         self.save_state()
 
     def set_rows(self, rows):
         self.model.set_rows(rows)
+        if not self._fitted and rows:
+            self.fit_columns()
+            self._fitted = bool(self.table_id)          # tables without a saved layout fit each new list
 
     def set_empty_text(self, title, text, icon="search"):
         self.empty.setText(
@@ -745,6 +837,8 @@ class DataTable(QWidget):
             a.setChecked(not self.table.isColumnHidden(i))
             a.toggled.connect(lambda on, i=i: self._toggle_col(i, on))
         m.addSeparator()
+        m.addAction(glyph_icon("view", theme.LINK), "Fit columns to their contents",
+                    lambda: (self.fit_columns(), self.save_state()))
         m.addAction(glyph_icon("refresh", theme.LINK), "Reset to default layout", self.reset_layout)
         m.exec(global_pos)
 
@@ -752,6 +846,7 @@ class DataTable(QWidget):
         self.table.setColumnHidden(i, not on)
         if on and self.table.columnWidth(i) < 30:
             self.table.setColumnWidth(i, self.WIDTHS.get(self.columns[i][2], 120))
+        self._fit_header_height()
         self.save_state()
 
     def copy_selection(self):
@@ -768,6 +863,16 @@ class DataTable(QWidget):
 # date field with blank / today support
 # ---------------------------------------------------------------------------
 BLANK_DATE = QDate(1900, 1, 1)
+
+
+def setup_calendar(cal: QCalendarWidget) -> QCalendarWidget:
+    """A calendar large enough to read: full short day names, all six weeks, Monday first."""
+    cal.setGridVisible(False)
+    cal.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+    cal.setHorizontalHeaderFormat(QCalendarWidget.ShortDayNames)
+    cal.setFirstDayOfWeek(Qt.Monday)
+    cal.setMinimumSize(330, 250)
+    return cal
 
 
 class _BlankableDateEdit(QDateEdit):
@@ -793,6 +898,7 @@ class DateField(QWidget):
         lay.setSpacing(4)
         self.de = _BlankableDateEdit()
         self.de.setCalendarPopup(True)
+        setup_calendar(self.de.calendarWidget())
         self.de.setDisplayFormat("dd MMM yyyy")
         self.de.setMinimumDate(BLANK_DATE)
         self.de.setMaximumDate(QDate(2200, 12, 31))
@@ -870,9 +976,8 @@ class DateLine(QLineEdit):
 
     def pop_calendar(self):
         menu = QMenu(self)
-        cal = QCalendarWidget()
-        cal.setGridVisible(False)
-        cal.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+        cal = setup_calendar(QCalendarWidget())
+        cal.setFixedSize(330, 250)                     # the menu is sized from it before it is shown
         d = logic.to_date(self.text())
         if d:
             cal.setSelectedDate(QDate(d.year, d.month, d.day))
@@ -888,7 +993,202 @@ class DateLine(QLineEdit):
             self.picked.emit(txt)
         cal.clicked.connect(chosen)
         cal.activated.connect(chosen)
-        menu.exec(self.mapToGlobal(self.rect().bottomLeft()))
+        menu.exec(popup_point(self, menu.sizeHint()))
+
+
+class WheelGuard(QObject):
+    """Turning the mouse wheel over a drop-down list, a number box or a date box scrolls the page instead of
+    changing the value: values change only by clicking or typing, so a letter cannot be changed by accident while
+    scrolling a form. (Inside an open drop-down list or calendar the wheel still works as usual.)"""
+
+    GUARDED = (QComboBox, QAbstractSpinBox, QAbstractSlider)
+
+    def eventFilter(self, obj, ev):
+        if ev.type() != QEvent.Wheel or not isinstance(obj, QWidget):
+            return False
+        if isinstance(obj, QScrollBar) or not isinstance(obj, self.GUARDED):
+            return False
+        if obj.window().windowType() == Qt.Popup:        # an open list or calendar: the wheel moves through it
+            return False
+        area = obj.parentWidget()
+        while area is not None and not isinstance(area, QAbstractScrollArea):
+            area = area.parentWidget()
+        if area is not None:
+            bar = area.horizontalScrollBar() if ev.angleDelta().y() == 0 else area.verticalScrollBar()
+            if bar is not None and bar.isVisible():
+                QApplication.sendEvent(bar, ev)
+        return True                                     # the value itself never changes
+
+
+def install_wheel_guard(app) -> WheelGuard:
+    guard = WheelGuard(app)
+    app.installEventFilter(guard)
+    return guard
+
+
+def popup_point(anchor: QWidget, size) -> QPoint:
+    """Where a popup of `size` opens for `anchor`: below it, or above it when the screen has no room below,
+    and moved in from the screen's sides – never partly off the screen."""
+    below = anchor.mapToGlobal(anchor.rect().bottomLeft())
+    screen = anchor.screen() or QApplication.primaryScreen()
+    area = screen.availableGeometry()
+    x, y = below.x(), below.y() + 2
+    if y + size.height() > area.bottom():
+        y = max(area.top(), anchor.mapToGlobal(anchor.rect().topLeft()).y() - size.height() - 2)
+    x = max(area.left(), min(x, area.right() - size.width()))
+    return QPoint(x, y)
+
+
+class FlowBar(QLayout):
+    """A tool bar row that wraps onto a second line when the window is too narrow for it, instead of pushing the
+    window wider than the screen. Used like a QHBoxLayout: addWidget(w, stretch), addStretch() (what follows goes
+    to the right), addSpacing(), insertWidget()."""
+
+    def __init__(self, parent=None, spacing=8):
+        super().__init__(parent)
+        self._items = []                               # [layout item, stretch, kind] kind: w(idget), s(tretch), g(ap)
+        self._space = spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    # QHBoxLayout-like API
+    def addItem(self, item):
+        self._items.append([item, 0, "w"])
+
+    def addWidget(self, w, stretch=0, alignment=None):
+        super().addWidget(w)
+        self._items[-1][1] = stretch
+
+    def insertWidget(self, index, w, stretch=0):
+        self.addChildWidget(w)
+        self._items.insert(index, [QWidgetItem(w), stretch, "w"])
+        self.invalidate()
+
+    def addStretch(self, stretch=0):
+        self._items.append([QSpacerItem(0, 0), stretch, "s"])
+        self.invalidate()
+
+    def addSpacing(self, size):
+        self._items.append([QSpacerItem(size, 0), 0, "g"])
+        self.invalidate()
+
+    def setSpacing(self, spacing):
+        self._space = spacing
+        self.invalidate()
+
+    def spacing(self):
+        return self._space
+
+    # QLayout
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):
+        return self._items[i][0] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):
+        return self._items.pop(i)[0] if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientations(Qt.Horizontal)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._do(QRect(0, 0, width, 0), True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._do(rect, False)
+
+    def sizeHint(self):
+        w = h = 0
+        for item, _st, kind in self._items:
+            if kind == "s" or item.isEmpty():
+                continue
+            sz = self._size(item)
+            w += sz.width() + self._space
+            h = max(h, sz.height())
+        m = self.contentsMargins()
+        return QSize(w + m.left() + m.right(), h + m.top() + m.bottom())
+
+    def minimumSize(self):
+        w = h = 0
+        for item, _st, kind in self._items:
+            if kind == "w" and not item.isEmpty():
+                sz = item.minimumSize()
+                w, h = max(w, sz.width()), max(h, self._size(item).height())
+        m = self.contentsMargins()
+        return QSize(w + m.left() + m.right(), h + m.top() + m.bottom())
+
+    @staticmethod
+    def _size(item):
+        hint, low = item.sizeHint(), item.minimumSize()
+        return QSize(max(hint.width(), low.width()), max(hint.height(), low.height()))
+
+    def _do(self, rect, test):
+        m = self.contentsMargins()
+        r = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        left, right = [], []
+        side = left
+        for item, st, kind in self._items:
+            if kind == "s":
+                side = right
+                continue
+            if not item.isEmpty():
+                side.append((item, st, kind))
+        lines = []                                     # [[(item, size, stretch)], on_right]
+
+        def pack(group, on_right):
+            line, used = [], 0
+            for item, st, _k in group:
+                sz = self._size(item)
+                need = sz.width() + (self._space if line else 0)
+                if line and used + need > r.width():
+                    lines.append([line, on_right])
+                    line, used = [], 0
+                    need = sz.width()
+                line.append((item, sz, st))
+                used += need
+            if line:
+                lines.append([line, on_right])
+        pack(left, False)
+        if right:
+            first = len(lines)
+            pack(right, True)
+            # the first line of the right group joins the last left line when both fit side by side
+            if first > 0 and first < len(lines):
+                width = lambda ln: sum(sz.width() for _i, sz, _s in ln) + self._space * (len(ln) - 1)
+                a, b = lines[first - 1][0], lines[first][0]
+                if width(a) + self._space * 3 + width(b) <= r.width():
+                    lines[first - 1] = [a, False, b]
+                    del lines[first]
+        y = r.y()
+        for entry in lines:
+            line, on_right = entry[0], entry[1]
+            tail = entry[2] if len(entry) > 2 else []
+            h = max(sz.height() for _i, sz, _s in line + tail)
+            if not test:
+                widths = [sz.width() for _i, sz, _s in line]
+                used = sum(widths) + self._space * (len(line) - 1)
+                used_tail = sum(sz.width() for _i, sz, _s in tail) + self._space * max(len(tail) - 1, 0)
+                spare = r.width() - used - (used_tail + self._space * 3 if tail else 0)
+                grow = [k for k, (_i, _sz, st) in enumerate(line) if st]
+                if grow and spare > 0 and not on_right:
+                    share = spare * (2 / 3 if (tail or right) else 1) / len(grow)
+                    for k in grow:
+                        widths[k] += int(share)
+                    used = sum(widths) + self._space * (len(line) - 1)
+                x = r.right() + 1 - used if on_right else r.x()
+                for (item, sz, _st), w in zip(line, widths):
+                    item.setGeometry(QRect(x, y + (h - sz.height()) // 2, w, sz.height()))
+                    x += w + self._space
+                x = r.right() + 1 - used_tail
+                for item, sz, _st in tail:
+                    item.setGeometry(QRect(x, y + (h - sz.height()) // 2, sz.width(), sz.height()))
+                    x += sz.width() + self._space
+            y += h + self._space
+        return y - self._space - r.y() + m.top() + m.bottom() if lines else 0
 
 
 def scroll_page(margins=(24, 8, 24, 24), spacing=16):

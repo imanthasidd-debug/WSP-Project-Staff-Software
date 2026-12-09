@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, Q
 
 from .. import letters, theme
 from ..dialogs import AppDialog, FormGrid, ask, error, info, open_file
-from ..widgets import Banner, DataTable, icon_button
+from ..widgets import Banner, DataTable, FlowBar, icon_button
 from . import Page, fill_combo, label, search_box
 
 REG_COLS = [("letter_no", "Letter No.", "text"), ("letter_date", "Date", "date"), ("letter_type", "Letter type", "text"),
@@ -33,7 +33,7 @@ class LettersPage(Page):
         reg = QWidget()
         rl = QVBoxLayout(reg)
         rl.setContentsMargins(0, 10, 0, 0)
-        bar = QHBoxLayout()
+        bar = FlowBar()
         self.search = search_box("Search letter No., name, subject…")
         self.search.textChanged.connect(lambda t: self.table.proxy.set_text(t))
         bar.addWidget(self.search, 2)
@@ -77,7 +77,7 @@ class LettersPage(Page):
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
-        fb = QHBoxLayout()
+        fb = FlowBar()
         self.b_up = icon_button("Upload format…", "import", primary=True,
                                 tooltip="Add an NWSDB letter format (Word .docx with {{fields}})")
         self.b_up.clicked.connect(lambda: self._edit_format(None))
@@ -141,6 +141,10 @@ class LettersPage(Page):
             r["_designation"], r["_project"] = (e or {}).get("designation"), (e or {}).get("_project_short")
             rows.append(r)
         self.table.set_rows(rows)
+        # letter types offered now, then any older type still in the register (letters issued before)
+        types = list(letters.LETTER_TYPES)
+        types += sorted({r.get("letter_type") for r in rows if r.get("letter_type") and r["letter_type"] not in types})
+        fill_combo(self.f_type, types, "All letter types")
         self._apply()
         fmts = m.db.list_templates()
         for f in fmts:
@@ -150,15 +154,8 @@ class LettersPage(Page):
             except Exception:  # noqa: BLE001
                 f["_fields"] = None
         self.fmt_table.set_rows(fmts)
-        have = {f["letter_type"] for f in fmts if f["active"]}
-        missing = [t for t in letters.LETTER_TYPES if t not in have and t not in letters.OFFICIAL]
-        if missing:
-            self.fmt_banner.set_text("The " + ", ".join(sorted(letters.OFFICIAL, key=list(letters.LETTER_TYPES).index))
-                                     + " formats are built in. Simple built-in formats are used for: <b>"
-                                     + ", ".join(missing) + "</b>. Upload NWSDB's approved formats to replace them.")
-            self.fmt_banner.show()
-        else:
-            self.fmt_banner.hide()
+        self.fmt_banner.set_text("The office's own formats are built in for: <b>" + ", ".join(letters.LETTER_TYPES)
+                                 + "</b>. Upload a Word format here only when the office changes one of them.")
         for b in (self.b_up, self.b_edit, self.b_fdel):
             b.setVisible(m.can("letter_formats"))
         self._buttons()
