@@ -207,3 +207,22 @@ def test_back_up_now_from_the_window(win, db, monkeypatch, tmp_path_factory):
     page = win.pages["settings"]
     page.show_backups()
     assert "Newest backup" in page.bak_lbl.text() and backup.COPY_DIR in page.copy_lbl.text()
+
+
+def test_a_missing_second_drive_is_reported_once(win, monkeypatch, tmp_path_factory):
+    from wspstaff import app as app_mod
+    gone = str(tmp_path_factory.mktemp("usb") / "unplugged")
+    monkeypatch.setattr(app_mod, "copy_folder", lambda: gone)
+    monkeypatch.setattr(app_mod, "BACKUP_STATE", {"error": None, "copy_error": None, "copy_mono": None, "at": None})
+    toasts = []
+    monkeypatch.setattr(win, "toast", lambda msg, **k: toasts.append(msg))
+    for _ in range(3):
+        win.auto_backup(copy=True)
+        win._bak_thread.join(60)
+        win._backup_poll()
+    assert app_mod.BACKUP_STATE["copy_error"] and len(toasts) == 1
+    tried = app_mod.BACKUP_STATE["copy_mono"]
+    assert win.auto_backup()                              # the check every 15 minutes
+    win._bak_thread.join(60)
+    win._backup_poll()
+    assert len(toasts) == 1 and app_mod.BACKUP_STATE["copy_mono"] == tried      # no new try before an hour

@@ -925,6 +925,9 @@ class MainWindow(QMainWindow):
             self._backup_done(self._bak_result[0], self._bak_quiet)
 
     def _backup_done(self, res, quiet=True):
+        # a warning is shown once (or when the officer asked), not again at every automatic try
+        new_error = res.get("error") and res.get("error") != BACKUP_STATE.get("error")
+        new_copy_error = res.get("copy_error") and res.get("copy_error") != BACKUP_STATE.get("copy_error")
         BACKUP_STATE["at"] = res.get("at")
         BACKUP_STATE["error"] = res.get("error")
         if res.get("made"):
@@ -941,12 +944,17 @@ class MainWindow(QMainWindow):
             LOG.info("Second copy updated: %s", res["copied"])
         elif res.get("copy_error"):
             BACKUP_STATE["copy_error"] = res["copy_error"]
+            # e.g. the USB drive is not connected: try again in an hour rather than at every check
+            BACKUP_STATE["copy_mono"] = time.monotonic() - (backup.EVERY_HOURS - 1) * 3600
             LOG.warning("Second copy failed: %s", res["copy_error"])
         if res.get("error"):
             LOG.warning("Automatic backup failed: %s", res["error"])
-            self.toast("The backup could not be made – see Data & Settings → Backups", kind="warn", ms=9000)
+            if new_error or not quiet:
+                self.toast("The backup could not be made – see Data & Settings → Backups", kind="warn", ms=9000)
         elif res.get("copy_error"):
-            self.toast("The second copy could not be made – see Data & Settings → Backups", kind="warn", ms=9000)
+            if new_copy_error or not quiet:
+                self.toast("The second copy could not be made – see Data & Settings → Backups", kind="warn",
+                           ms=9000)
         elif not quiet:
             msg = "Backup made and checked" if res.get("made") else "The newest backup is recent – no new one needed"
             if res.get("copied") is not None:
