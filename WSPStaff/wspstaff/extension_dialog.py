@@ -684,6 +684,7 @@ class BulkExtensionDialog(AppDialog):
         self.body.addWidget(self.table, 1)
 
         self.b_submit = self.add_button("Prepare && submit", "send", kind="primary", slot=lambda: self._go(True))
+        self.watch_unsaved()                    # ask before closing with changes not saved
         self.add_button("Cancel", slot=self.reject)
         self.b_draft = self.add_button("Prepare as drafts", "save", slot=lambda: self._go(False))
         self.footer.removeWidget(self.b_submit)

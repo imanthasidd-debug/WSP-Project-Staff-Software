@@ -238,11 +238,31 @@ def run_selftest(report: str | None = None) -> int:
         assert sa.verticalScrollBar().value() > 0, "the mouse wheel did not scroll the page"
         sa.close()
 
+    def backups():
+        # a checked backup, a second copy on "another drive", and the draft store (nothing typed is lost)
+        from . import backup
+        db = state["db"]
+        db.conn.commit()
+        made = backup.make_backup(db.path)
+        n = backup.verify(made)
+        assert n["staff"] == db.counts()["employees"], n
+        other = tempfile.mkdtemp(prefix="WSPStaff second drive ")
+        try:
+            backup.copy_to(db.path, other)
+            assert backup.auto_backups(os.path.join(other, backup.COPY_DIR, backup.BAK_DIR)), "second copy missing"
+        finally:
+            shutil.rmtree(other, ignore_errors=True)
+        assert backup.run(db.path)["made"] is None, "a second backup was made straight away"
+        assert db.save_draft("letter", "selftest", {"values": {"a": "ජල"}})
+        assert db.get_draft("letter", "selftest")["data"]["values"]["a"] == "ජල"
+        db.delete_draft("letter", "selftest")
+
     for name, fn in (("database and users", db_and_users), ("Excel import", import_list),
                      ("extension workflow", workflow), ("letter formats (Word)", letter_formats),
                      ("letters as PDF", letters_as_pdf), ("mouse wheel over fields", wheel_guard),
                      ("circular texts", circular_texts),
-                     ("Excel reports", excel_reports), ("windows and pages", windows)):
+                     ("Excel reports", excel_reports), ("backups and drafts", backups),
+                     ("windows and pages", windows)):
         if "db" not in state and name != "database and users":
             emit(f"SKIP  {name}")
             continue

@@ -6,13 +6,16 @@ from __future__ import annotations
 import os
 from datetime import date, timedelta
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit,
                                QScrollArea, QFrame, QTabWidget, QVBoxLayout, QWidget)
+from shiboken6 import isValid
 
 from . import letters, logic, theme
 from .db import AccessError, ConflictError
-from .dialogs import (AppDialog, DocumentsPanel, FormGrid, ask, combo, combo_value, error, info, set_combo)
+from .dialogs import (AppDialog, DocumentsPanel, FormGrid, MessageDialog, ask, combo, combo_value, error, info,
+                      set_combo)
+from .drafts import DraftKeeper, when
 from .widgets import Banner, DataTable, DateField, icon_button, tool_button
 
 TITLES = ["Mr.", "Mrs.", "Ms.", "Miss", "Dr.", "Eng."]
@@ -77,6 +80,10 @@ class EmployeeDialog(AppDialog):
         self.b_letter = self.add_button("Letter…", "mail", slot=self._letter_menu, left=True)
         self.b_close = self.add_button("Close", slot=self.reject)
         self.b_save = self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
+        # what is typed is kept as a draft until it is saved (drafts.py)
+        self.drafts = DraftKeeper(self, self.db, "staff", self._draft_data, title=self._draft_title)
+        self._offered: set[str] = set()
+        self.guide.changed.connect(self.drafts.touch)
         self.load(emp_id)
         if tab in TAB_KEYS:
             self.tabs.setCurrentIndex(TAB_KEYS.index(tab))
@@ -337,6 +344,11 @@ class EmployeeDialog(AppDialog):
         self._refresh_tabs()
         self._buttons()
         self.f["name"].setFocus()
+        if self.can_edit:
+            key = "new" if new else str(emp_id)
+            self.drafts.start(key)
+            if key not in self._offered:
+                QTimer.singleShot(0, self._offer_draft)       # once the window is on the screen
 
     def _label_of(self, widget):
         """FormGrid puts a field's label in the column before it."""
@@ -554,17 +566,79 @@ class EmployeeDialog(AppDialog):
             d.pop("dob", None)
         return d
 
+    @staticmethod
+    def _differs(k, x, y) -> bool:
+        if k in MONEY_KEYS:
+            x, y = logic.to_num(x), logic.to_num(y)
+        return (x or None) != (y or None) and str(x) != str(y)
+
     def dirty(self) -> bool:
         if not self.can_edit:
             return False
         a, b = self._collect(), self._original
-        for k in a:
-            x, y = a.get(k), b.get(k)
-            if k in MONEY_KEYS:
-                x, y = logic.to_num(x), logic.to_num(y)
-            if (x or None) != (y or None) and str(x) != str(y):
-                return True
-        return False
+        return any(self._differs(k, a.get(k), b.get(k)) for k in a)
+
+    # ================================================================== drafts
+    def _draft_data(self):
+        if not self.can_edit or self._loading or not hasattr(self, "_original"):
+            return None
+        a, b = self._collect(), self._original
+        changed = {k: v for k, v in a.items() if self._differs(k, v, b.get(k))}
+        first = {}
+        if not self.emp_id and changed:
+            first = {k: v for k, v in (("start", self.fc_start.value()), ("end", self.fc_end.value()),
+                                       ("letter_no", self.fc_letter_no.text().strip())) if v}
+        return {"fields": changed, "first": first} if changed else None
+
+    def _draft_title(self):
+        return "New appointment" if not self.emp_id else f"{self.emp.get('name') or ''}"
+
+    def _put(self, k, v):
+        w = self.f.get(k)
+        if w is None:
+            return
+        if isinstance(w, DateField):
+            w.set_value(v)
+        elif isinstance(w, QComboBox):
+            set_combo(w, v)
+        elif isinstance(w, QPlainTextEdit):
+            w.setPlainText(v or "")
+        else:
+            w.setText("" if v is None else str(v))
+
+    def _offer_draft(self):
+        key = self.drafts.key
+        if not key or key in self._offered or not self.can_edit or not isValid(self):
+            return
+        self._offered.add(key)
+        d = self.drafts.saved()
+        data = (d or {}).get("data") or {}
+        fields, first = data.get("fields") or {}, data.get("first") or {}
+        if not fields:
+            return
+        who = "the new appointment" if key == "new" else f"the record of <b>{self.emp.get('name') or ''}</b>"
+        self.drafts.paused = True
+        m = MessageDialog(self, "Unsaved changes found",
+                          f"Changes you made to {who} on {when(d.get('saved_at'))} were not saved (the window was "
+                          "closed, or the program or the PC stopped).<br><br>Put them back? Check them, then save.",
+                          kind="question", buttons=(("Discard them", "fresh", "default"),
+                                                    ("Put them back", "restore", "primary")))
+        m.exec()
+        self.drafts.paused = False
+        if m.result_key == "restore":
+            if not self.personal and self.emp_id:
+                fields = {k: v for k, v in fields.items() if k not in ("nic", "dob")}
+            for k, v in fields.items():
+                self._put(k, v)
+            if first and not self.emp_id:
+                self.fc_start.set_value(first.get("start"))
+                self.fc_end.set_value(first.get("end"))
+                self.fc_letter_no.setText(first.get("letter_no") or "")
+            self.guide.later()
+            self.drafts.touch()
+            self.main.toast(f"{len(fields)} change(s) put back – check them, then save")
+        elif m.result_key == "fresh":
+            self.drafts.discard()
 
     # ================================================================== saving
     def _validate(self, d) -> bool:
@@ -631,8 +705,10 @@ class EmployeeDialog(AppDialog):
                 eid = self.db.save_employee({**d, "id": self.emp_id}, expected_updated_at=self.emp.get("updated_at") or "")
         except ConflictError as e:
             self.db.conn.rollback()
-            if ask(self, "Changed by someone else", f"{e}<br><br>Reload the record? Your changes will be lost.",
-                   yes="Reload"):
+            if ask(self, "Changed by someone else", f"{e}<br><br>Reload the record with the other officer's changes? "
+                   "What you typed is kept, and you are asked to put it back afterwards.", yes="Reload"):
+                self.drafts.save_now()
+                self._offered.discard(self.drafts.key or "")
                 self.load(self.emp_id)
             return False
         except (ValueError, AccessError) as e:
@@ -643,6 +719,7 @@ class EmployeeDialog(AppDialog):
             self.db.conn.rollback()
             error(self, "Not saved", e)
             return False
+        self.drafts.discard()                  # saved: the draft is no longer needed
         self.main.reload()
         make_letter = new and self.fc_make_letter.isChecked() and self.main.can("ext_letter") \
             and not self.fc_letter_no.text().strip()
@@ -659,13 +736,18 @@ class EmployeeDialog(AppDialog):
     def _confirm_leave(self) -> bool:
         if not self.dirty():
             return True
-        c = ask(self, "Unsaved changes", "Save the changes to this record?", yes="Save")
+        c = ask(self, "Unsaved changes", "Save the changes to this record?", yes="Save", no="Don't save")
         if c:
             return self._save()
-        return ask(self, "Discard changes", "Close without saving your changes?", yes="Discard", danger=True)
+        if ask(self, "Discard changes", "Close without saving your changes? What you typed will be lost.",
+               yes="Discard", no="Keep editing", danger=True):
+            self.drafts.discard()
+            return True
+        return False
 
     def reject(self):
         if self._confirm_leave():
+            self.drafts.stop()
             super().reject()
 
     def _step(self, d):
@@ -686,6 +768,8 @@ class EmployeeDialog(AppDialog):
         except Exception as e:  # noqa: BLE001
             error(self, "Not deleted", e)
             return
+        self.drafts.discard()
+        self.drafts.stop()
         self.main.reload()
         self.main.toast("Staff record deleted")
         self._original = self._collect()
@@ -812,6 +896,7 @@ class ContractDialog(AppDialog):
         self.update_end.setChecked(True)
         self.body.addLayout(g)
         self.body.addStretch(1)
+        self.watch_unsaved()                    # ask before closing with changes not saved
         self.add_button("Cancel", slot=self.reject)
         self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
         if r.get("extension_id"):

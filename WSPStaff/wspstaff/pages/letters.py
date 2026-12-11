@@ -317,6 +317,7 @@ class FormatDialog(AppDialog):
         self.body.addStretch(1)
         if row and row.get("path"):
             self._show_fields(row["path"])
+        self.watch_unsaved()                    # ask before closing with changes not saved
         self.add_button("Cancel", slot=self.reject)
         self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
 

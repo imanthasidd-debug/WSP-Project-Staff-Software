@@ -6,9 +6,11 @@ import os
 
 from PySide6.QtCore import QSettings, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QPainter
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGridLayout,
-                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
-                               QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QComboBox, QDialog, QFileDialog,
+                               QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QTableWidget, QTextEdit,
+                               QVBoxLayout, QWidget)
+from shiboken6 import isValid
 
 from . import logic, theme
 from .fill import LABEL_KEY, REQUIRED_KEY, FillBar, FillGuide, label_for
@@ -66,6 +68,9 @@ class AppDialog(QDialog):
         # body
         body_host = QWidget()
         body_host.setObjectName("DialogBody")
+        self._body_host = body_host
+        self._watch_unsaved = False             # see watch_unsaved()
+        self._snapshot = None
         self.body = QVBoxLayout(body_host)
         self.body.setContentsMargins(22, 18, 22, 18)
         self.body.setSpacing(12)
@@ -142,6 +147,8 @@ class AppDialog(QDialog):
             self._guide_scanned = True
             self.guide.scan()
             self.guide.refresh()
+        if self._watch_unsaved and self._snapshot is None:
+            self._snapshot = self._values()             # what the boxes held when the window opened
         from .runtime import style_window_frame
         style_window_frame(self, theme.MODE == "dark", theme.SIDEBAR)    # title bar joins the navy header
         self.fit_to_screen()
@@ -192,6 +199,57 @@ class AppDialog(QDialog):
         x = max(scr.left(), min(c.x() - w // 2, scr.right() - w))
         y = max(scr.top(), min(c.y() - h // 2, scr.bottom() - h))
         self.move(x, y)
+
+    # unsaved changes: a window that keeps data asks before it is closed with changes not saved
+    def watch_unsaved(self):
+        """Ask before the window is closed (Cancel, Esc or ×) while its boxes differ from when it opened.
+        Saving closes it with accept(), which does not ask."""
+        self._watch_unsaved = True
+
+    def _values(self) -> dict:
+        out = {}
+        for w in self._body_host.findChildren(QWidget):
+            if not isValid(w):
+                continue
+            if isinstance(w, QComboBox):
+                v = w.currentText()
+            elif isinstance(w, QLineEdit):
+                if isinstance(w.parentWidget(), (QComboBox, QAbstractSpinBox)):
+                    continue
+                v = w.text()
+            elif isinstance(w, QPlainTextEdit):
+                v = w.toPlainText()
+            elif isinstance(w, QTextEdit):
+                if w.isReadOnly():
+                    continue
+                v = w.toPlainText()
+            elif isinstance(w, QAbstractSpinBox):
+                v = w.text()
+            elif isinstance(w, QAbstractButton):
+                if not w.isCheckable():
+                    continue
+                v = w.isChecked()
+            elif isinstance(w, QTableWidget):
+                v = tuple(w.item(r, c).text() if w.item(r, c) else "" for r in range(w.rowCount())
+                          for c in range(w.columnCount()))
+            elif isinstance(w, QListWidget):
+                v = tuple((w.item(i).text(), int(w.item(i).checkState().value)) for i in range(w.count()))
+            else:
+                continue
+            out[id(w)] = v
+        return out
+
+    def unsaved(self) -> bool:
+        return bool(self._watch_unsaved and self._snapshot is not None and self._values() != self._snapshot)
+
+    def mark_saved(self):
+        self._snapshot = self._values()
+
+    def reject(self):
+        if self.unsaved() and not ask(self, "Unsaved changes", "Close this window without saving? What you typed in "
+                                      "it will be lost.", yes="Close without saving", no="Keep editing", danger=True):
+            return
+        super().reject()
 
     def done(self, r):
         if self.key and not self.isMaximized():
@@ -594,6 +652,7 @@ class UserEditDialog(AppDialog):
         self.body.addWidget(box)
         self.body.addWidget(self.scope, 1)
         self._help()
+        self.watch_unsaved()                    # ask before closing with changes not saved
         self.add_button("Cancel", slot=self.reject)
         self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
 
@@ -657,6 +716,7 @@ class DocTypeDialog(AppDialog):
             self.title.setPlaceholderText("(each file keeps its own name)")
         self.body.addLayout(g)
         self.body.addStretch(1)
+        self.watch_unsaved()                    # ask before closing with changes not saved
         self.add_button("Cancel", slot=self.reject)
         self.add_button("Add", "attach", kind="primary", slot=self.accept, default=True)
 

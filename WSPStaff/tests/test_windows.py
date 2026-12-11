@@ -67,3 +67,34 @@ def test_ticking_show_all_asks_before_losing_typed_values(app, db, monkeypatch):
     d.all_box.setChecked(True)                     # declined: stays on this list, with what was typed
     assert asked and not d.all_box.isChecked() and d.t_name.item(0, 3).text() == "ඊ සාම්පල්"
     d.done(0)
+
+
+def test_deleting_a_letter_needs_its_number_typed_again(app, db, monkeypatch):
+    from PySide6.QtWidgets import QLineEdit
+
+    from wspstaff import dialogs, letter_dialog
+    row = {"id": 1, "letter_no": "WSP/HRO/SC/2026/0007", "letter_type": "Service certificate"}
+    seen = {}
+
+    def run(d, typed, reason):
+        box = next(w for w in d.findChildren(QLineEdit) if w.placeholderText().startswith("type "))
+        box.setText("WSP/HRO/SC/2026/0001")              # another letter's number: cannot go on
+        seen["wrong"] = d.ok.isEnabled()
+        box.setText(typed)
+        seen["right"] = d.ok.isEnabled()
+        d.text.setPlainText(reason)
+        return True
+    monkeypatch.setattr(dialogs.TextPromptDialog, "exec", lambda d: run(d, " wsp/hro/sc/2026/0007 ", "Wrong date"))
+    assert letter_dialog.confirm_letter_delete(None, row) == "Wrong date"
+    assert seen == {"wrong": False, "right": True}
+    monkeypatch.setattr(dialogs.TextPromptDialog, "exec", lambda d: run(d, "WSP/HRO/SC/2026/0001", "x") and False)
+    assert letter_dialog.confirm_letter_delete(None, row) is None
+
+
+def test_letter_delete_reason_is_kept(db, tmp_path):
+    pid = db.save_project({"cost_centre": "9001", "name": "Sample Valley WSP"})
+    eid = db.save_employee({"emp_no": "9900031", "name": "F SAMPLE", "designation": "Driver", "project_id": pid})
+    lid = db.add_letter({"letter_no": "X/9", "letter_type": "Service certificate", "employee_id": eid})
+    db.delete_letter(lid, "Issued with a wrong date")
+    h = db.list_audit(limit=10, entity="employee", entity_id=eid)
+    assert any(a["action"] == "Letter deleted" and "Issued with a wrong date" in (a.get("details") or "") for a in h)

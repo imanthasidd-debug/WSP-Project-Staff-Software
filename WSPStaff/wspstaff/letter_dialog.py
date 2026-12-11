@@ -7,13 +7,14 @@ import os
 import tempfile
 from datetime import date
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QLabel, QLineEdit, QPlainTextEdit,
                                QScrollArea, QVBoxLayout, QWidget)
 from shiboken6 import isValid
 
 from . import letters, logic, pdf, theme
-from .dialogs import AppDialog, FormGrid, ask, error, info, open_file
+from .dialogs import AppDialog, FormGrid, MessageDialog, ask, error, info, open_file
+from .drafts import DraftKeeper, when
 from .widgets import SETTINGS, Banner, DateField, DateLine
 
 DAY_BLANK_KEY = "letters/day_blank"
@@ -90,6 +91,9 @@ class LetterDialog(AppDialog):
         self._loading = False
         self.ctx = {}
         self.ext_ids = []
+        # what the officer types is kept as a draft until the letter is issued (drafts.py)
+        self.drafts = DraftKeeper(self, self.db, "letter", self._draft_data, title=self._draft_title)
+        self._offered: set[str] = set()
         if extension_id and not employee_id:
             x = self.db.get_extension(extension_id)
             employee_id = x["employee_id"] if x else None
@@ -233,6 +237,10 @@ class LetterDialog(AppDialog):
                 it.widget().deleteLater()
             elif it.layout():
                 _clear(it.layout())
+        self.drafts.save_now()                 # what was typed for the letter shown so far stays in its draft
+        if self.drafts.key:
+            self._offered.discard(self.drafts.key)
+        self.drafts.start(None)
         self.fields.clear()
         self.edited.clear()
         known = set(letters.PLACEHOLDERS) | letters.SUGGESTED
@@ -323,6 +331,7 @@ class LetterDialog(AppDialog):
         self.guide.set_check(self.fields[k], False)
         self._rework([k])
         self._check()
+        self.drafts.touch()
 
     def _rework(self, changed):
         """Work out again the fields that come from the changed ones, and those that come from them in turn
@@ -411,6 +420,11 @@ class LetterDialog(AppDialog):
             if k not in self.edited:
                 self._show(k, self.ctx.get(k, ""))
         self._check()
+        key = f"{self.letter_type}|{eid}" if eid else None
+        if key != self.drafts.key:
+            self.drafts.start(key)
+            if key and key not in self._offered:
+                QTimer.singleShot(0, self._offer_draft)       # once the window is on the screen
 
     def values(self) -> dict:
         v = dict(self.ctx)
@@ -484,6 +498,7 @@ class LetterDialog(AppDialog):
             self.main.toast(f"Saved {os.path.basename(out)}", open_path=out)
 
     def _issue(self):
+        self.drafts.save_now()
         eid = self.f_emp.value()
         if not eid:
             info(self, "Staff member", "Choose the staff member the letter is for.", kind="warning")
@@ -531,6 +546,8 @@ class LetterDialog(AppDialog):
                 os.rmdir(tmpdir)
             except OSError:
                 pass
+        self.drafts.discard()                  # issued: the draft is no longer needed
+        self.drafts.stop()
         row = next((r for r in self.db.list_letters(eid) if r["id"] == lid), {})
         doc = next((d for d in self.db.list_documents("employee", eid) if d["id"] == row.get("document_id")), None)
         self.issued = {"id": lid, "letter_no": no, "letter_date": self.f_date.value(), "path": doc and doc["path"]}
@@ -550,6 +567,71 @@ class LetterDialog(AppDialog):
         self.main.toast(f"Letter {no} issued and saved to {emp.get('name')}'s documents")
         self.accept()
 
+
+    # ------------------------------------------------------------------ drafts
+    def _draft_data(self):
+        eid = self.f_emp.value()
+        typed = {k: _get(self.fields[k]) for k in self.edited if k in self.fields}
+        if not eid or not typed:
+            return None
+        return {"letter_type": self.letter_type, "employee_id": eid, "values": typed,
+                "letter_date": self.f_date.value(), "day_blank": self.f_day_blank.isChecked()}
+
+    def _draft_title(self):
+        emp = self.db.get_employee(self.f_emp.value()) or {}
+        return f"{self.letter_type} – {emp.get('name') or ''}"
+
+    def _offer_draft(self):
+        key = self.drafts.key
+        if not key or key in self._offered or not isValid(self):
+            return
+        self._offered.add(key)
+        d = self.drafts.saved()
+        vals = ((d or {}).get("data") or {}).get("values") or {}
+        if not vals:
+            return
+        emp = self.db.get_employee(self.f_emp.value()) or {}
+        m = MessageDialog(self, "Unfinished letter",
+                          f"You started this <b>{self.letter_type.lower()}</b> for <b>{emp.get('name') or ''}</b> on "
+                          f"{when(d.get('saved_at'))} and it was not issued (the window was closed, or the program or "
+                          "the PC stopped).<br><br>Put back what you typed then?", kind="question",
+                          buttons=(("Start again", "fresh", "default"), ("Put it back", "restore", "primary")))
+        m.exec()
+        if m.result_key == "restore":
+            keys = [k for k in vals if k in self.fields]
+            self._loading = True
+            for k in keys:
+                _set(self.fields[k], vals[k])
+                self.edited.add(k)
+                self.guide.set_check(self.fields[k], False)
+            self._loading = False
+            data = d["data"]
+            if data.get("letter_date"):
+                self.f_date.set_value(data["letter_date"])
+            if "day_blank" in data:
+                self.f_day_blank.setChecked(bool(data["day_blank"]))
+            self._rework(keys)
+            self._check()
+            self.main.toast(f"{len(keys)} box(es) put back from the draft")
+        elif m.result_key == "fresh":
+            self.drafts.discard()
+
+    def reject(self):
+        if self.issued is None and self.drafts.key and self._draft_data():
+            m = MessageDialog(self, "Close the letter?",
+                              "This letter has not been issued. What you typed is kept as a draft and offered again "
+                              "when you open this letter for this staff member.", kind="question",
+                              buttons=(("Keep working", "cancel", "default"), ("Discard what I typed", "discard", "danger"),
+                                       ("Close – keep the draft", "keep", "primary")))
+            m.exec()
+            if m.result_key == "keep":
+                self.drafts.save_now()
+            elif m.result_key == "discard":
+                self.drafts.discard()
+            else:
+                return
+        self.drafts.stop()
+        super().reject()
 
     def _keep_sinhala(self, emp: dict):
         """Sinhala typed for this letter goes into the staff and project records that have none, so the next letter
@@ -601,12 +683,37 @@ def delete_issued_letter(parent, main, row: dict) -> bool:
                f"Delete letter <b>{row.get('letter_no') or '(no number)'}</b> – {row.get('letter_type') or ''}?<br><br>"
                "It is taken out of the letters register and its Word file out of the staff member's documents (the "
                "file is kept in the documents folder's “_removed” folder). The deletion is written in the history."
-               + ext_note, yes="Delete letter", danger=True):
+               + ext_note, yes="Continue…", danger=True):
+        return False
+    reason = confirm_letter_delete(parent, row)
+    if reason is None:
         return False
     try:
-        db.delete_letter(row["id"])
+        db.delete_letter(row["id"], reason)
     except Exception as e:  # noqa: BLE001
         error(parent, "The letter was not deleted", e)
         return False
     main.toast(f"Letter {row.get('letter_no') or ''} deleted".replace("  ", " "))
     return True
+
+
+def confirm_letter_delete(parent, row: dict) -> str | None:
+    """The second step: the letter number typed again and the reason. Returns the reason, or None when cancelled."""
+    from .dialogs import TextPromptDialog
+    word = (row.get("letter_no") or "").strip() or "DELETE"
+    g = FormGrid(1)
+    box = g.add("Letter No.", QLineEdit())
+    box.setPlaceholderText(f"type {word}")
+    d = TextPromptDialog(parent, "Confirm the deletion", f"To delete this letter, type its number "
+                         f"<b>{word}</b> again, and write why it is deleted (the reason is kept in the history).",
+                         required=True, ok="Delete letter", kind="dangersolid", icon="delete", extra=g)
+    d.text.setPlaceholderText("Why is the letter deleted? (required) – e.g. issued with a wrong date")
+
+    def same(*_):
+        d.ok.setEnabled(box.text().strip().lower() == word.lower())
+    box.textChanged.connect(same)
+    same()
+    box.setFocus()
+    if not d.exec() or box.text().strip().lower() != word.lower():
+        return None
+    return d.value()

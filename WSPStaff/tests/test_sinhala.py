@@ -41,7 +41,8 @@ def test_letters_use_only_typed_sinhala(db):
 
 
 def test_letter_words_as_in_the_office_letters(tmp_path):
-    """The fixed wording is the office's own, spelling included (nothing corrected or translated)."""
+    """The fixed wording is the office's own, with the spelling mistakes of the office's letters corrected
+    (nothing is translated)."""
     import docx
     from wspstaff import letter_formats as lf
 
@@ -52,25 +53,36 @@ def test_letter_words_as_in_the_office_letters(tmp_path):
             for row in t.rows:
                 parts += [c.text for c in row.cells]
         return "\n".join(parts)
+    typos = ("කළමණා", "පරිඝණක", "යාවත් කාලීන", "සාමානාධීකාරී", "( අ/වි)", "( මුදල්)", "සදහා", "පීවන", "වාර්ථා",
+             "භාහිරාදිය", "පිලිබඳ", "ගාලුපාර ,", "කිරිම", "සිදුකරනු", "ස්ථීර", "භුක්තිවිඳිමට", "බාරදී", "සළකා",
+             "Gross of amount", "willful", "less of goods", "Addl GM", "months salary", "item overleaf")
     ext = text(lf.extension_letter)
-    for w in ("කළමණාකාරීත්වයේ", "පරිඝණක පද්ධතිය යාවත් කාලීන කිරීමට", "සාමානාධීකාරී ( අ/වි)", "දැන ගැනීම සදහා"):
+    for w in ("කළමනාකාරීත්වයේ", "ජීවන වියදම් දීමනාවද", "පරිගණක පද්ධතිය යාවත්කාලීන කිරීමට", "සාමාන්‍යාධිකාරී (අ/වි)",
+              "දැන ගැනීම සඳහා"):
         assert w in ext, w
     eos = text(lf.end_of_service_letter)
-    for w in ("වාර්ථාවක් එවීම සඳහා", "භාහිරාදිය", "ඒ පිලිබඳ වාර්ථාවක්", "ගාලුපාර , රත්මලාන."):
+    for w in ("වාර්තාවක් එවීම සඳහා", "බාහිරාදිය", "ඒ පිළිබඳ වාර්තාවක්", "ගාලු පාර, රත්මලාන.", "දැ.ගැ.ස."):
         assert w in eos, w
-    assert "අවසන් කිරිම" in text(lf.release_letter)
+    rel = text(lf.release_letter)
+    assert "අවසන් කිරීම" in rel
     app = text(lf.appointment_letter)
-    for w in ("සිදුකරනු ඇත", "ස්ථීර තනතුරක්", "භුක්තිවිඳිමට", "වෙත බාරදී", "සළකා බලනු", "වාර්ථා කළයුතු",
-              "ජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය"):
+    for w in ("ගෙවීම් කටයුතු, සේවක", "සිදු කරනු ඇත", "ස්ථිර තනතුරක්", "භුක්තිවිඳීමට", "දීමනාවද ගෙවනු ලැබේ.)",
+              "වෙත භාරදී", "සලකා බලනු", "වාර්තා කළයුතු", "ජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය"):
         assert w in app, w
     gra = text(lf.gratuity_form)
-    assert "Gross of amount of Gratuity due" in gra and "willful" in gra and "Half a months salary" in gra
-    assert letters.SI_MONTHS[9] == "ඔක්තෝම්බර්"
-    assert letters.REASON_PERMANENT_SI == "මණ්ඩලීය ස්ථීර පත්වීම් ලැබීම"
+    for w in ("(Consolidated / Wage)", "Gross amount of Gratuity due", "wilful damage", "loss of goods",
+              "Addl. GM's approval", "Half a month's salary", "14 days' salary", "Total of item 6 overleaf"):
+        assert w in gra, w
+    for name, t in (("extension", ext), ("end of service", eos), ("release", rel), ("appointment", app),
+                    ("gratuity", gra)):
+        for w in typos:
+            assert w not in t, (name, w)
+    assert letters.SI_MONTHS[9] == "ඔක්තෝබර්"
+    assert letters.REASON_PERMANENT_SI == "මණ්ඩලීය ස්ථිර පත්වීම් ලැබීම"
 
 
 def test_appointment_salutation_and_period_are_worked_out():
-    assert letters.derive("salutation_si", {"title_si": "මිය"}) == "මහත්මියණි"
+    assert letters.derive("salutation_si", {"title_si": "මිය"}) == "මහත්මියනි"
     assert letters.derive("salutation_si", {"title_si": "මයා"}) == "මහත්මයාණෙනි"
     assert letters.derive("salutation_si", {"title_si": "මෙනවිය"}) == "මෙනවියනි"
     assert letters.derive("period_si", {"from_date": "01 Jun 2026", "to_date": "31 May 2027"}) == "වසරක"
@@ -81,7 +93,7 @@ def test_appointment_salutation_and_period_are_worked_out():
 
 def test_gratuity_is_worked_out_as_on_the_office_form():
     v = {"salary": "150,000.00", "cola": "17,800.00", "professional_allowance": "", "compensatory_allowance": "",
-         "appointment_date": "18 Nov 2013", "service_end": "30 Jun 2026", "deduction": "Nill"}
+         "appointment_date": "18 Nov 2013", "service_end": "30 Jun 2026", "deduction": "Nil"}
     for k in ("total_salary", "completed_years", "gratuity_rate", "gratuity_gross", "gratuity_net"):
         v[k] = letters.derive(k, v)
     assert (v["total_salary"], v["completed_years"], v["gratuity_rate"], v["gratuity_gross"], v["gratuity_net"]) == \

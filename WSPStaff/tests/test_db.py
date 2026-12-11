@@ -243,7 +243,7 @@ def test_letter_context_for_the_office_formats(db):
     assert v["leaving_reason"] == "Resignation" and v["reason_si"] == ""
     db.save_employee({"id": eid, "status": "Transferred out"})
     v = letters.context(db, db.get_employee(eid), db.get_project(pid), letter_type="End of service letter")
-    assert v["reason_si"] == "මණ්ඩලීය ස්ථීර පත්වීම් ලැබීම" and v["leaving_reason"] == "Permanancy"
+    assert v["reason_si"] == "මණ්ඩලීය ස්ථිර පත්වීම් ලැබීම" and v["leaving_reason"] == "Permanency"
     db.save_employee({"id": eid, "status": "Vacated post"})
     v = letters.context(db, db.get_employee(eid), db.get_project(pid), letter_type="End of service letter")
     assert v["reason_si"] == "" and v["leaving_reason"] == "Vacation of post"

@@ -107,6 +107,7 @@ class SinhalaFillDialog(AppDialog):
 
         for t, col in ((self.t_des, 2), (self.t_name, 3)):
             t.itemChanged.connect(lambda it, col=col: self._typed(it, col))
+        self.watch_unsaved()                    # ask before closing with changes not saved
         self.add_button("Cancel", slot=self.reject)
         self.add_button("Save all", "save", kind="primary", slot=self._save, default=True)
 
@@ -119,6 +120,7 @@ class SinhalaFillDialog(AppDialog):
             self.all_box.setChecked(not on)
             self.all_box.blockSignals(False)
             return
+        self.mark_saved()                       # already asked: close without asking again
         self.reject()
         SinhalaFillDialog(self.main, show_all=on).exec()
 

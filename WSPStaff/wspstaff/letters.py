@@ -39,7 +39,7 @@ OFFICIAL = set(LETTER_TYPES)
 RENAMED_TYPES = {"Service letter": "Service certificate"}      # old name → new name (database migration)
 
 SI_MONTHS = ["ජනවාරි", "පෙබරවාරි", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝස්තු", "සැප්තැම්බර්",
-             "ඔක්තෝම්බර්", "නොවැම්බර්", "දෙසැම්බර්"]
+             "ඔක්තෝබර්", "නොවැම්බර්", "දෙසැම්බර්"]
 DATE_STYLES = {"ymd": "2027.03.31", "dmy": "31.03.2027", "long": "31 March 2027", "month_si": "2027 මාර්තු"}
 
 PLACEHOLDERS = {
@@ -60,7 +60,7 @@ PLACEHOLDERS = {
     "signatory_for": "e.g. for General Manager", "copies_to": "Copies to", "prepared_by": "Prepared by (signed-in user)",
     # Sinhala letters
     "name_si": "Name with initials in Sinhala", "title_si": "මයා / මිය / මෙනවිය (from title / gender)",
-    "salutation_si": "මහත්මයාණෙනි / මහත්මියණි / මෙනවියනි (from the title)",
+    "salutation_si": "මහත්මයාණෙනි / මහත්මියනි / මෙනවියනි (from the title)",
     "designation_si": "Designation in Sinhala", "address": "Postal address",
     "project_si": "Project name in Sinhala", "project_short_si": "Project short name in Sinhala",
     "signatory_name_si": "Signing officer in Sinhala", "signatory_designation_si": "Signing officer's designation in Sinhala",
@@ -134,7 +134,7 @@ EXTRA_LABELS = {
     "gratuity_net": "Net gratuity payable (Rs.)", "bank_details": "Bank details (bank, branch, account No.)",
 }
 # example shown in the empty box in the letter window
-HINTS = {"office_si": "e.g. කළමණාකරු (අම්පාර)", "region_si": "e.g. නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)",
+HINTS = {"office_si": "e.g. කළමනාකරු (අම්පාර)", "region_si": "e.g. නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)",
          "finance_ref": "e.g. මු/වැ/2026/45", "project_address_si": "e.g. පහළ කොන්ඩදෙණිය,\nකටුගස්තොට.",
          "bank_details": "e.g. Manager, Bank of Ceylon, Kandy Branch\nA/C : 0001234567",
          "cola": "e.g. 17,800.00", "professional_allowance": "leave empty if not paid",
@@ -143,16 +143,16 @@ HINTS = {"office_si": "e.g. කළමණාකරු (අම්පාර)", "reg
 SUGGESTED = {"addressed_to", "reason_si", "leaving_reason", "cola", "deduction", "service_breaks"}
 # offered in a drop-down list (any other text can be typed too)
 # why the service ends, as the office's end of service letter writes it
-REASON_PERMANENT_SI = "මණ්ඩලීය ස්ථීර පත්වීම් ලැබීම"
+REASON_PERMANENT_SI = "මණ්ඩලීය ස්ථිර පත්වීම් ලැබීම"
 CHOICES = {
     "reason_si": [REASON_PERMANENT_SI],          # as in the office's letter; any other reason is typed (and kept)
-    "leaving_reason": ["Permanancy", "Resignation", "End of contract", "End of the project", "Retirement"],
+    "leaving_reason": ["Permanency", "Resignation", "End of contract", "End of the project", "Retirement"],
     "title_si": ["මයා", "මිය", "මෙනවිය"],
-    "salutation_si": ["මහත්මයාණෙනි", "මහත්මියණි", "මෙනවියනි"],
+    "salutation_si": ["මහත්මයාණෙනි", "මහත්මියනි", "මෙනවියනි"],
     "period_si": ["වසරක", "මාස හයක", "වසර දෙකක", "මාස තුනක"],
     "leaving_kind": ["Retirement", "Resignation", "Termination", "End of contract"],
     "service_breaks": ["None"],
-    "deduction": ["Nill"],
+    "deduction": ["Nil"],
 }
 # may be left empty: printed as dots on the form, and not asked about when the letter is issued
 OPTIONAL = {"professional_allowance", "compensatory_allowance"}
@@ -293,7 +293,7 @@ def derive(name: str, values: dict) -> str:
     return values.get(name) or ""
 
 
-SALUTATION_SI = {"මයා": "මහත්මයාණෙනි", "මිය": "මහත්මියණි", "මෙනවිය": "මෙනවියනි"}
+SALUTATION_SI = {"මයා": "මහත්මයාණෙනි", "මිය": "මහත්මියනි", "මෙනවිය": "මෙනවියනි"}
 _SI_COUNT = {1: "එක", 2: "දෙක", 3: "තුන", 4: "හතර", 5: "පහ", 6: "හය", 7: "හත", 8: "අට", 9: "නවය", 10: "දහය",
              11: "එකොළහ"}
 
@@ -441,7 +441,7 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
         "prepared_by": (user or {}).get("full_name") or (user or {}).get("username"),
         "addressed_to": "To whom it may concern",
         # gratuity particulars
-        "cola": st["letter_cola"], "deduction": "Nill", "service_breaks": "None",
+        "cola": st["letter_cola"], "deduction": "Nil", "service_breaks": "None",
         "leaving_kind": {"Retired": "Retirement", "Resigned": "Resignation", "Terminated": "Termination",
                          "Contract ended": "End of contract"}.get(status, ""),
         "mobile": emp.get("mobile"), "email": emp.get("email"), "project_director": project.get("director"),
@@ -469,7 +469,7 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
                                         "Vacated post") else REASON_PERMANENT_SI,
         "leaving_reason": {"Resigned": "Resignation", "Contract ended": "End of contract", "Retired": "Retirement",
                            "Terminated": "Termination of contract", "Vacated post": "Vacation of post",
-                           "Deceased": "Death"}.get(status, "Permanancy"),
+                           "Deceased": "Death"}.get(status, "Permanency"),
     }
     v = {k: ("" if x is None else str(x)) for k, x in v.items()}
     for k in DERIVED_FROM:

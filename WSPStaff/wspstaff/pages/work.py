@@ -1,6 +1,6 @@
 """My work: what needs doing now, each list with the button that does it.
 
-Requests waiting for this officer, letters to issue, contracts ending with no extension started, records to
+Unfinished letters and staff records (auto-saved drafts), requests waiting for this officer, letters to issue, contracts ending with no extension started, records to
 complete and what is coming up. A row that needs nothing (for example a letter issued outside the program)
 can be set aside with "Not needed"; it comes back only if its dates change."""
 from __future__ import annotations
@@ -14,6 +14,8 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QCompleter, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from .. import logic, theme
+from ..dialogs import ask
+from ..drafts import when
 from ..widgets import Card, DataTable, FlowBar, icon_button, scroll_page
 
 DISMISS_KEY = "work_not_needed"
@@ -193,6 +195,16 @@ class WorkPage(QWidget):
         lay.addWidget(self.done)
 
         # ---------------------------------------------------------------- lists
+        self.s_drafts = Section(
+            "drafts", "Unfinished work", "Letters and staff records you started and did not finish. What you typed "
+            "was kept (also if the program or the PC stopped): open one and press Put it back.",
+            [("_what", "What", "text"), ("_who", "Staff member", "text"), ("_saved", "Last typed", "text")],
+            widths={"_what": 240, "_who": 300}, multi=True)
+        self.s_drafts.add("Continue", "forward", self._continue_draft, primary=True)
+        self.s_drafts.add("Discard", "close", self._discard_drafts, needs="some",
+                          tip="Throw away what was typed in the selected items")
+        self.s_drafts.table.activated.connect(lambda r: self._continue_draft())
+
         self.s_wait = Section(
             "wait", "Waiting for your action", "Extension requests at your step: check them and recommend, approve "
             "or return. Drafts and returned requests you prepared are here too.",
@@ -248,7 +260,7 @@ class WorkPage(QWidget):
         self.s_soon.add("Open", "open", self._open_soon, primary=True)
         self.s_soon.table.activated.connect(lambda r: self._open_soon())
 
-        self.sections = [self.s_wait, self.s_letters, self.s_ending, self.s_records, self.s_soon]
+        self.sections = [self.s_drafts, self.s_wait, self.s_letters, self.s_ending, self.s_records, self.s_soon]
         for s in self.sections:
             lay.addWidget(s)
         lay.addStretch(1)
@@ -286,6 +298,9 @@ class WorkPage(QWidget):
                 ("" if e.get("status") == "Active" else f" ({e.get('status')})")
             self._find_map[label] = e["id"]
         self.completer.model().setStringList(list(self._find_map))
+
+        # unfinished work (drafts kept while typing, drafts.py)
+        self.s_drafts.set_rows(self._drafts())
 
         # waiting for me (letters are listed with the letters)
         wait = [x for x in m.ext_view if x["_mine"] and x["status"] != "Approved"]
@@ -352,7 +367,8 @@ class WorkPage(QWidget):
             if it.widget():
                 it.widget().deleteLater()
         any_rows = False
-        for s, label, col in ((self.s_wait, "waiting for you", theme.PURPLE),
+        for s, label, col in ((self.s_drafts, "unfinished", theme.AMBER),
+                              (self.s_wait, "waiting for you", theme.PURPLE),
                               (self.s_letters, "letters to issue", theme.TEAL),
                               (self.s_ending, "contracts ending", theme.ORANGE),
                               (self.s_records, "records to complete", theme.INFO),
@@ -372,6 +388,56 @@ class WorkPage(QWidget):
         self.done.setText(f"<span style='font-size:15pt; font-weight:600'>All done, {name}.</span><br>"
                           "Nothing is waiting for you. Use the buttons above to start new work.")
         self.done.setVisible(not any_rows)
+
+    def _drafts(self) -> list[dict]:
+        m, rows = self.main, []
+        try:
+            drafts = m.db.list_drafts()
+        except Exception:  # noqa: BLE001 – a database made by an older version may not have them yet
+            return []
+        for d in drafts:
+            row = {**d, "_saved": when(d.get("saved_at"))}
+            if d["kind"] == "letter" and m.can("ext_letter"):
+                letter_type, _sep, eid = d["key"].rpartition("|")
+                e = m.emp_by_id.get(int(eid)) if eid.isdigit() else None
+                if not e or not m.in_scope(e.get("project_id")):
+                    continue
+                row.update(_what=letter_type, _who=f"{e.get('name')} – {e.get('designation') or ''}",
+                           _eid=e["id"], _type=letter_type)
+            elif d["kind"] == "staff" and m.can("edit_staff"):
+                if d["key"] == "new":
+                    row.update(_what="New appointment (not saved)", _who=d.get("title") or "", _eid=None)
+                else:
+                    e = m.emp_by_id.get(int(d["key"])) if d["key"].isdigit() else None
+                    if not e or not m.in_scope(e.get("project_id")):
+                        continue
+                    row.update(_what="Changes to the staff record (not saved)",
+                               _who=f"{e.get('name')} – {e.get('designation') or ''}", _eid=e["id"])
+            else:
+                continue
+            rows.append(row)
+        return rows
+
+    def _continue_draft(self):
+        r = self._one(self.s_drafts)
+        if not r:
+            return
+        if r["kind"] == "letter":
+            self.main.open_letter(r["_eid"], r["_type"])
+        else:
+            self.main.open_employee(r["_eid"])
+            self.main.reload()
+        self.refresh()
+
+    def _discard_drafts(self):
+        rows = self.s_drafts.selected()
+        if not rows or not ask(self, "Discard unfinished work",
+                               f"Throw away what was typed in {len(rows)} unfinished item(s)? It cannot be put "
+                               "back afterwards.", yes="Discard", no="Keep them", danger=True):
+            return
+        for r in rows:
+            self.main.db.delete_draft(r["kind"], r["key"])
+        self.refresh()
 
     # ------------------------------------------------------------------ actions
     def _one(self, section):

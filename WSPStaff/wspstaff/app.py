@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
 
 from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPropertyAnimation, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QIcon, QKeySequence, QShortcut
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QH
                                QMenu, QPushButton, QScrollArea, QSplashScreen, QStackedWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
-from . import logic, runtime, theme, updater
+from . import backup, logic, runtime, theme, updater
 from .db import Database
 from .dialogs import ChangePasswordDialog, FirstAdminDialog, LoginDialog, ask, choice, info
 from .runtime import LOG
@@ -37,6 +37,16 @@ DB_FILE = "WSP Staff.db"
 
 def default_db_path() -> str:
     return os.path.join(runtime.data_dir(), DB_FILE)
+
+
+# what the automatic backups did in this run of the program (kept when the window is rebuilt)
+BACKUP_STATE: dict = {"error": None, "copy_error": None, "copy_mono": None, "at": None}
+COPY_FOLDER_KEY = "backup_copy_folder"
+COPY_LAST_KEY = "backup_copy_last"
+
+
+def copy_folder() -> str:
+    return QSettings(*SETTINGS).value(COPY_FOLDER_KEY, "") or ""
 
 
 class MainWindow(QMainWindow):
@@ -103,6 +113,16 @@ class MainWindow(QMainWindow):
         self.sync_timer = QTimer(self)
         self.sync_timer.timeout.connect(self._check_external)
         self.sync_timer.start(4000)
+        # automatic backups (backup.py): at start-up, every few hours while open, and when closing
+        self._bak_thread = None
+        self._bak_result = []
+        self._bak_quiet = True
+        self._bak_poll = QTimer(self)
+        self._bak_poll.setInterval(1000)
+        self._bak_poll.timeout.connect(self._backup_poll)
+        self.bak_timer = QTimer(self)
+        self.bak_timer.timeout.connect(self.auto_backup)
+        self.bak_timer.start(15 * 60 * 1000)
 
         from .notifications import Notifier, make_tray
         self.notify_panel = None
@@ -735,23 +755,61 @@ class MainWindow(QMainWindow):
         v, path = u
         if ask(self, "Update available", f"{theme.APP_NAME} <b>{v}</b> is available (you have {theme.VERSION}).<br>"
                "Install it now? The program will close and start again after the update.", yes="Install update"):
+            if not self.leave_ok():
+                return
             updater.launch_installer(path)
             self.close()
 
     def set_theme(self, mode):
         if mode == theme.MODE:
             return
+        if not self.leave_ok("Go on without saving"):
+            return
         self.settings.setValue("theme", mode)
         self.ctrl.rebuild(mode)
 
     def sign_out(self):
+        if not self.leave_ok("Sign out without saving"):
+            return
         self.ctrl.sign_out()
+
+    def unsaved(self) -> list[str]:
+        """Places in the main window (not in a dialog) with typed changes not saved yet."""
+        out = []
+        for p in self.pages.values():
+            f = getattr(p, "unsaved", None)
+            if callable(f):
+                try:
+                    out += f()
+                except Exception:
+                    LOG.exception("Checking for unsaved changes failed")
+        return out
+
+    def leave_ok(self, yes="Close without saving") -> bool:
+        """Ask before typed changes on a page would be lost. True when it is fine to go on."""
+        names = self.unsaved()
+        if not names or getattr(self, "_discard_ok", False):
+            return True
+        if self.isMinimized() or not self.isVisible():
+            self.showNormal()
+        if "settings" in self.pages:
+            self.go("settings")
+        self._discard_ok = ask(
+            self, "Changes not saved",
+            "These changes in <b>Data &amp; Settings</b> are not saved yet:<br>&nbsp;• "
+            + "<br>&nbsp;• ".join(names)
+            + "<br><br>Press <b>Keep editing</b> and then the <b>Save</b> button in that card to keep them.",
+            yes=yes, no="Keep editing", danger=True)
+        return self._discard_ok
 
     def open_database(self, path):
         try:
             new = Database(path)
         except Exception as e:  # noqa: BLE001
             info(self, "Database", "Could not open the database.", kind="error", details=str(e))
+            return
+        if not self.leave_ok("Go on without saving"):
+            new.close()
             return
         if not new.users_exist():
             if not ask(self, "New database", f"<b>{os.path.basename(path)}</b> has no users yet. You will create its "
@@ -767,6 +825,7 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(open_path))
 
     def startup_checks(self):
+        QTimer.singleShot(8000, self.auto_backup)
         if not self.db.counts()["employees"] and self.can("import"):
             QTimer.singleShot(300, self._welcome)
             return
@@ -795,10 +854,14 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, e):
         super().showEvent(e)
+        self._discard_ok = False          # shown again (e.g. switching database was cancelled): ask again next time
         runtime.style_window_frame(self, theme.MODE == "dark", theme.SIDEBAR)
 
     def closeEvent(self, e):
         final = not self.rebuilding
+        if final and not self.leave_ok():
+            e.ignore()
+            return
         if final:
             LOG.info("Closing")
             runtime.exit_guard(15)
@@ -810,6 +873,7 @@ class MainWindow(QMainWindow):
         except Exception:
             LOG.exception("Saving table layout failed")
         self.sync_timer.stop()
+        self.bak_timer.stop()
         self.notifier.timer.stop()
         try:
             self.tray.hide()
@@ -826,16 +890,94 @@ class MainWindow(QMainWindow):
         if final:
             QTimer.singleShot(0, QApplication.quit)
 
-    def _backup_on_close(self, seconds):
-        path = self.db.path
-        if not runtime.reachable(path, 2.0):
-            LOG.warning("Database folder not reachable – daily backup skipped")
+    # ------------------------------------------------------------------ backups
+    def auto_backup(self, force=False, copy=False, quiet=True) -> bool:
+        """Starts a backup round on a worker thread: a new checked backup when the newest is older than a few hours
+        (or `force`), and the second copy when one is set on this PC. False when a round is already running."""
+        if self._bak_thread is not None and self._bak_thread.is_alive():
+            if not quiet:
+                self.toast("A backup is being made – one moment", kind="info")
+            return False
+        path, folder = self.db.path, copy_folder()
+        last = BACKUP_STATE.get("copy_mono")
+        copy_due = bool(folder) and (copy or force or last is None
+                                     or time.monotonic() - last >= backup.EVERY_HOURS * 3600)
+        self._bak_result, self._bak_quiet = [], quiet
+
+        def work(out=self._bak_result):
+            if not runtime.reachable(path, 3.0):
+                out.append({"made": None, "copied": None, "copy_error": None, "at": None,
+                            "error": "The database folder cannot be reached (network or shared folder)."})
+                return
+            out.append(backup.run(path, folder if copy_due else None, force=force))
+        self._bak_thread = threading.Thread(target=work, daemon=True, name="backup")
+        self._bak_thread.start()
+        self._bak_poll.start()
+        if not quiet:
+            self.toast("Making a backup…", kind="sync")
+        return True
+
+    def _backup_poll(self):
+        if self._bak_thread is not None and self._bak_thread.is_alive():
             return
-        t = threading.Thread(target=Database.rolling_backup_of, args=(path,), daemon=True)
+        self._bak_poll.stop()
+        if self._bak_result:
+            self._backup_done(self._bak_result[0], self._bak_quiet)
+
+    def _backup_done(self, res, quiet=True):
+        BACKUP_STATE["at"] = res.get("at")
+        BACKUP_STATE["error"] = res.get("error")
+        if res.get("made"):
+            LOG.info("Backup made and checked: %s", res["made"])
+            if not quiet:
+                try:
+                    self.db.audit("Backup made", "database", None, res["made"])
+                except Exception:
+                    LOG.exception("Audit of the backup failed")
+        if res.get("copied") is not None:
+            BACKUP_STATE["copy_mono"] = time.monotonic()
+            BACKUP_STATE["copy_error"] = None
+            self.settings.setValue(COPY_LAST_KEY, datetime.now().isoformat(timespec="seconds"))
+            LOG.info("Second copy updated: %s", res["copied"])
+        elif res.get("copy_error"):
+            BACKUP_STATE["copy_error"] = res["copy_error"]
+            LOG.warning("Second copy failed: %s", res["copy_error"])
+        if res.get("error"):
+            LOG.warning("Automatic backup failed: %s", res["error"])
+            self.toast("The backup could not be made – see Data & Settings → Backups", kind="warn", ms=9000)
+        elif res.get("copy_error"):
+            self.toast("The second copy could not be made – see Data & Settings → Backups", kind="warn", ms=9000)
+        elif not quiet:
+            msg = "Backup made and checked" if res.get("made") else "The newest backup is recent – no new one needed"
+            if res.get("copied") is not None:
+                msg += f" · second copy updated ({res['copied']['files']} new or changed file(s))"
+            self.toast(msg, kind="ok", ms=6000)
+        page = self.pages.get("settings")
+        if page is not None and hasattr(page, "show_backups"):
+            page.show_backups()
+
+    def _backup_on_close(self, seconds):
+        """Today's backup with everything done today (and into the second copy, without the documents, which are
+        copied while the program is open). Waits at most `seconds`."""
+        t0 = time.monotonic()
+        if self._bak_thread is not None and self._bak_thread.is_alive():
+            self._bak_thread.join(seconds)
+            if self._bak_thread.is_alive():
+                LOG.warning("A backup was still running when the program closed")
+                return
+        path, folder = self.db.path, copy_folder()
+        if not runtime.reachable(path, 2.0):
+            LOG.warning("Database folder not reachable – backup on closing skipped")
+            return
+        out = []
+        t = threading.Thread(target=lambda: out.append(backup.run(path, folder or None, force=True, files=False)),
+                             daemon=True)
         t.start()
-        t.join(seconds)
+        t.join(max(1.0, seconds - (time.monotonic() - t0)))
         if t.is_alive():
-            LOG.warning("Daily backup did not finish within %ss – skipped", seconds)
+            LOG.warning("The backup on closing did not finish within %ss – skipped", seconds)
+        elif out and (out[0].get("error") or out[0].get("copy_error")):
+            LOG.warning("Backup on closing: %s %s", out[0].get("error") or "", out[0].get("copy_error") or "")
 
 
 class Controller:

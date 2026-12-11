@@ -3,6 +3,7 @@ authority levels, the audit log and About."""
 from __future__ import annotations
 
 import glob
+import html
 import os
 import shutil
 from datetime import datetime
@@ -12,7 +13,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from .. import letters, logic, runtime, theme
+from .. import backup, letters, logic, runtime, theme
 from ..dialogs import FormGrid, ResetPasswordDialog, UserEditDialog, ask, error, info
 from ..widgets import Card, DataTable, icon_button, scroll_page
 from . import Page, label, search_box
@@ -81,21 +82,51 @@ class SettingsPage(Page):
         self.import_card = c
         lay.addWidget(c)
 
-        c = Card("Backups", "A backup is made automatically each day when the program closes (the last 14 are kept, "
-                 "in 'WSP Staff Backups' next to the database). Copy a backup to another drive regularly.")
+        c = Card("Backups", "The program backs up the data by itself: when it starts, every "
+                 f"{backup.EVERY_HOURS} hours while it is open and when it closes. Each backup is checked before it "
+                 f"is kept. Kept are the backups of the last {backup.KEEP_DAYS} days and one for each of the last "
+                 f"{backup.KEEP_MONTHS} months, in '{backup.BAK_DIR}' next to the database. Before a new version "
+                 "of the program changes the data, a copy is kept as well.")
         self.bak_lbl = label("", "Muted")
+        self.bak_lbl.setWordWrap(True)
+        self.bak_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         c.lay.addWidget(self.bak_lbl)
         row = QHBoxLayout()
-        self.b_bak = icon_button("Back up now…", "save")
-        self.b_bak.clicked.connect(self._backup)
+        self.b_bak = icon_button("Back up now", "save", primary=True)
+        self.b_bak.setToolTip("Makes and checks a backup now (and updates the second copy, when one is set)")
+        self.b_bak.clicked.connect(lambda: self.main.auto_backup(force=True, quiet=False))
+        self.b_bak_save = icon_button("Save a copy elsewhere…", "export")
+        self.b_bak_save.clicked.connect(self._backup)
         self.b_restore = icon_button("Restore from a backup…", "history", danger=True)
         self.b_restore.clicked.connect(self._restore)
         self.b_bak_folder = icon_button("Open backups folder", "folder")
         self.b_bak_folder.clicked.connect(self._open_backups)
-        for b in (self.b_bak, self.b_restore, self.b_bak_folder):
+        for b in (self.b_bak, self.b_bak_save, self.b_restore, self.b_bak_folder):
             row.addWidget(b)
         row.addStretch(1)
         c.lay.addLayout(row)
+        self.copy_box = QWidget()
+        cl = QVBoxLayout(self.copy_box)
+        cl.setContentsMargins(0, 10, 0, 0)
+        cl.addWidget(label("<b>Second copy on another drive</b> (set on each PC)", ""))
+        self.copy_lbl = label("", "Muted")
+        self.copy_lbl.setWordWrap(True)
+        self.copy_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        cl.addWidget(self.copy_lbl)
+        row = QHBoxLayout()
+        self.b_copy_choose = icon_button("Choose folder…", "folder")
+        self.b_copy_choose.clicked.connect(self._choose_copy_folder)
+        self.b_copy_now = icon_button("Copy now", "sync")
+        self.b_copy_now.clicked.connect(lambda: self.main.auto_backup(copy=True, quiet=False))
+        self.b_copy_open = icon_button("Open", "open")
+        self.b_copy_open.clicked.connect(self._open_copy_folder)
+        self.b_copy_stop = icon_button("Stop copying", "close")
+        self.b_copy_stop.clicked.connect(self._stop_copy)
+        for b in (self.b_copy_choose, self.b_copy_now, self.b_copy_open, self.b_copy_stop):
+            row.addWidget(b)
+        row.addStretch(1)
+        cl.addLayout(row)
+        c.lay.addWidget(self.copy_box)
         lay.addWidget(c)
 
         c = Card("Program updates", f"Put new '{theme.APP_SHORT.replace('WSP Staff', 'WSP Project Staff')} Setup x.y.z.exe' "
@@ -205,6 +236,80 @@ class SettingsPage(Page):
         os.makedirs(self.main.db.backups_dir, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(self.main.db.backups_dir))
 
+    def show_backups(self):
+        """When the newest backup was made, and anything that needs the officer's attention."""
+        from ..app import BACKUP_STATE, COPY_LAST_KEY, copy_folder
+        db = self.main.db
+        bdir = db.backups_dir
+        try:
+            n = len(glob.glob(os.path.join(bdir, "*.db")))
+            _f, when = backup.newest(bdir)
+        except OSError:
+            n, when = 0, None
+        warn = f"color:{theme.DANGER}"
+        if when is None:
+            txt = f"No backup yet – the first one is made a few seconds after the program starts.<br>{bdir}"
+        else:
+            days = (datetime.now() - when).total_seconds() / 86400
+            txt = (f"Newest backup: <b>{when:%d %b %Y at %H:%M}</b> · {n} backup(s) in {bdir}")
+            if days > backup.OLD_AFTER_DAYS:
+                txt += (f"<br><span style='{warn}'><b>The newest backup is {int(days)} days old.</b> Press "
+                        "<b>Back up now</b>.</span>")
+        if BACKUP_STATE.get("error"):
+            txt += (f"<br><span style='{warn}'><b>The last automatic backup failed:</b> "
+                    f"{html.escape(BACKUP_STATE['error'])}</span>")
+        self.bak_lbl.setText(txt)
+        admin = self.main.can("settings")
+        self.copy_box.setVisible(admin)
+        folder = copy_folder()
+        if not folder:
+            self.copy_lbl.setText("Not set. Choose a folder on another drive (a USB drive, another disk or a server "
+                                  "folder): every backup and all documents and letter formats are then copied there "
+                                  "as well, so the data is safe even if this disk or the shared folder fails.")
+        else:
+            last = self.main.settings.value(COPY_LAST_KEY, "") or ""
+            try:
+                last = f"last copied {datetime.fromisoformat(last):%d %b %Y at %H:%M}"
+            except ValueError:
+                last = "not copied yet"
+            txt = f"Copied to <b>{html.escape(os.path.join(folder, backup.COPY_DIR))}</b> · {last}"
+            if BACKUP_STATE.get("copy_error"):
+                txt += (f"<br><span style='{warn}'><b>The last copy failed:</b> "
+                        f"{html.escape(BACKUP_STATE['copy_error'])}</span>")
+            self.copy_lbl.setText(txt)
+        for b in (self.b_copy_now, self.b_copy_open, self.b_copy_stop):
+            b.setVisible(bool(folder))
+
+    def _choose_copy_folder(self):
+        from ..app import COPY_FOLDER_KEY
+        f = QFileDialog.getExistingDirectory(self, "Folder for the second copy (on another drive)")
+        if not f:
+            return
+        if backup.is_inside(f, self.main.db.path):
+            error(self, "Second copy", "Choose a folder on another drive (a USB drive, another disk or a server "
+                  "folder), not the folder of the database: a copy next to the data is lost with it.")
+            return
+        self.main.settings.setValue(COPY_FOLDER_KEY, f)
+        self.main.db.audit("Second backup copy set", "database", None, f)
+        self.show_backups()
+        self.main.auto_backup(copy=True, quiet=False)
+
+    def _open_copy_folder(self):
+        from ..app import copy_folder
+        f = os.path.join(copy_folder(), backup.COPY_DIR)
+        if not os.path.isdir(f):
+            f = copy_folder()
+        QDesktopServices.openUrl(QUrl.fromLocalFile(f))
+
+    def _stop_copy(self):
+        from ..app import COPY_FOLDER_KEY
+        if not ask(self, "Stop the second copy", "Stop copying the backups and documents to this folder? What is "
+                   "already there is kept.", yes="Stop copying"):
+            return
+        self.main.settings.remove(COPY_FOLDER_KEY)
+        self.main.db.audit("Second backup copy stopped", "database", None, "")
+        self.show_backups()
+
     def _choose_update_folder(self):
         f = QFileDialog.getExistingDirectory(self, "Update folder")
         if f:
@@ -241,6 +346,21 @@ class SettingsPage(Page):
         lay.addStretch(1)
         self.tabs.addTab(outer, "Rules")
 
+    def _rules_now(self) -> dict:
+        return {k: (w.value() if isinstance(w, QSpinBox) else w.isChecked()) for k, w in self.rule_w.items()}
+
+    def _let_now(self) -> dict:
+        return {k: (w.toPlainText() if isinstance(w, QPlainTextEdit) else w.text()) for k, w in self.let_w.items()}
+
+    def unsaved(self) -> list[str]:
+        """The cards with changes not saved yet."""
+        out = []
+        if hasattr(self, "_rules_loaded") and self._rules_now() != self._rules_loaded:
+            out.append("Rules")
+        if hasattr(self, "_let_loaded") and self._let_now() != self._let_loaded:
+            out.append("Letters (letter head and signature)")
+        return out
+
     def _save_rules(self):
         r = {}
         for k, w in self.rule_w.items():
@@ -250,6 +370,7 @@ class SettingsPage(Page):
         except Exception as e:  # noqa: BLE001
             error(self, "Rules not saved", e)
             return
+        self._rules_loaded = self._rules_now()
         self.main.reload()
         self.main.toast("Rules saved")
 
@@ -293,10 +414,16 @@ class SettingsPage(Page):
 
     def _save_letters(self):
         db = self.main.db
-        for k, w in self.let_w.items():
-            db.set_meta(k, (w.toPlainText() if isinstance(w, QPlainTextEdit) else w.text()).strip(), commit=False)
-        db.audit("Letter settings changed", "settings", None, "", commit=False)
-        db.conn.commit()
+        try:
+            for k, w in self.let_w.items():
+                db.set_meta(k, (w.toPlainText() if isinstance(w, QPlainTextEdit) else w.text()).strip(), commit=False)
+            db.audit("Letter settings changed", "settings", None, "", commit=False)
+            db.conn.commit()
+        except Exception as e:  # noqa: BLE001
+            db.conn.rollback()
+            error(self, "Letter settings not saved", e)
+            return
+        self._let_loaded = self._let_now()
         self.main.toast("Letter settings saved")
 
     def _go_formats(self):
@@ -429,23 +556,29 @@ class SettingsPage(Page):
         self.import_card.setVisible(m.can("import"))
         self.update_card.setVisible(admin)
         self.upd_folder.setText(db.get_meta("update_folder") or "")
-        baks = sorted(glob.glob(os.path.join(db.backups_dir, "*.db")), key=os.path.getmtime)
-        self.bak_lbl.setText(f"{len(baks)} backup(s) in {db.backups_dir}" + (
-            f" · latest {datetime.fromtimestamp(os.path.getmtime(baks[-1])):%d %b %Y %H:%M}" if baks else
-            " · none yet (one is made when the program closes)"))
+        self.show_backups()
+        # the boxes are refilled from the database only when they hold no unsaved changes: the page is refreshed
+        # whenever anything changes (also on another PC), and what an officer is typing must not be wiped
         rules = m.rules
+        keep_rules = self._rules_now() != getattr(self, "_rules_loaded", None) and hasattr(self, "_rules_loaded")
         for k, w in self.rule_w.items():
-            if isinstance(w, QSpinBox):
-                w.setValue(int(rules.get(k, logic.DEFAULT_RULES[k])))
-                w.setEnabled(admin)
-            else:
-                w.setChecked(bool(int(rules.get(k, logic.DEFAULT_RULES[k]))))
-                w.setEnabled(admin)
+            if not keep_rules:
+                if isinstance(w, QSpinBox):
+                    w.setValue(int(rules.get(k, logic.DEFAULT_RULES[k])))
+                else:
+                    w.setChecked(bool(int(rules.get(k, logic.DEFAULT_RULES[k]))))
+            w.setEnabled(admin)
+        if not keep_rules:
+            self._rules_loaded = self._rules_now()
         self.b_rules.setVisible(admin)
         st = letters.letter_settings(db)
+        keep_let = hasattr(self, "_let_loaded") and self._let_now() != self._let_loaded
         for k, w in self.let_w.items():
-            (w.setPlainText if isinstance(w, QPlainTextEdit) else w.setText)(st.get(k) or "")
+            if not keep_let:
+                (w.setPlainText if isinstance(w, QPlainTextEdit) else w.setText)(st.get(k) or "")
             w.setReadOnly(not m.can("letter_formats"))
+        if not keep_let:
+            self._let_loaded = self._let_now()
         self.b_let.setVisible(m.can("letter_formats"))
         # users
         names = {p["id"]: p.get("short_name") or p["name"] for p in m.projects_all}

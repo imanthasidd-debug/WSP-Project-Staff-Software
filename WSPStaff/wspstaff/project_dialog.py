@@ -349,6 +349,7 @@ class CadreDialog(AppDialog):
         self.notes = g.add("Notes", QLineEdit(r.get("notes") or ""))
         self.body.addLayout(g)
         self.body.addStretch(1)
+        self.watch_unsaved()                    # ask before closing with changes not saved
         self.add_button("Cancel", slot=self.reject)
         if main.can("edit_projects"):
             self.add_button("Save", "save", kind="primary", slot=self._save, default=True)

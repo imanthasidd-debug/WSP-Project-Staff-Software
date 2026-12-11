@@ -105,6 +105,8 @@ the program.
 ### My work
 
 The start page lists what needs doing now, with the buttons to do it:
+- **Unfinished work** – letters and staff records you started and did not finish (see *Nothing you type is lost*
+  below). **Continue** opens it again; **Discard** throws away what was typed (it asks first).
 - **Waiting for your action** – extension requests at your step, and your drafts and returned requests.
 - **Letters to issue** – approved extensions; staff who have left (end of service letter, then release letter, and
   the gratuity form when they have five or more completed years); new appointments without an appointment letter.
@@ -142,6 +144,22 @@ are hidden when the menu is narrowed.
   contents again; drag a heading's edge to change its width.
 - **Small screens.** The tool bars wrap onto a second line rather than widening the window, so the program fits
   a laptop screen.
+
+### Nothing you type is lost
+
+- **Letters and staff records are kept as you type.** A few seconds after you type in the letter window or a staff
+  record, what you typed is saved as a draft in the database. If the window is closed, the program stops or the PC
+  switches off, nothing is lost: open the same letter for the same staff member (or the same record) again, or
+  click it under **Unfinished work** on My work, and the program asks **Put it back?**. The draft is removed when
+  the letter is issued or the record is saved. Each officer sees only their own drafts.
+- **Closing a letter that was not issued** asks: **Keep working**, **Discard what I typed** or
+  **Close – keep the draft**.
+- **Closing a staff record with changes not saved** asks whether to save them first.
+- **Every other window** (users, contracts, cadre, document details, Sinhala details, letter formats, several
+  extensions at once) asks **Close without saving?** when something was typed and not saved.
+- **Data & Settings.** The rules and the letter head and signature are not reset while you are changing them,
+  also when another officer changes something meanwhile. Closing the program, signing out or opening another
+  database with changes not saved there asks first.
 
 ### Points to check after importing the real list
 
@@ -287,7 +305,7 @@ Then click **Issue letter**. The program then:
 - adds it to the **Letters register**
 
 The program works out:
-- **Appointment letter:** the salutation from the title (මහත්මයාණෙනි / මහත්මියණි / මෙනවියනි) and the contract
+- **Appointment letter:** the salutation from the title (මහත්මයාණෙනි / මහත්මියනි / මෙනවියනි) and the contract
   period in Sinhala from the first contract (වසරක, මාස හයක, වසර දෙකක …). Type the month of the interview and the
   project office's address in Sinhala (where to report); the address is offered again for the next appointment to
   the same project.
@@ -311,7 +329,9 @@ member's **Letters** tab) and click **View PDF** or **Save as PDF…**.
 
 **Deleting a letter.** A letter issued by mistake can be deleted: select it in the **Letters register** (or the
 staff member's **Letters** tab) and click **Delete letter**. The officer who issued it can delete it; an AGM or the
-administrator can delete any letter. The program asks first. It takes the letter out of the register and its Word
+administrator can delete any letter. The program asks twice: first it says what will happen, then you type the
+letter number again and write why it is deleted (the reason is kept in the history). Only then does it take the
+letter out of the register and its Word
 file out of the staff member's documents (the file is kept in the documents folder's `_removed` folder), and writes
 the deletion in the history. A deleted extension letter puts its request back to *Approved*, so that the corrected
 letter can be issued. The number of a deleted letter is not given to the next letter (it may have been sent);
@@ -328,10 +348,10 @@ Typing is kept to a minimum in the letter window:
 The office's letters print the date with the day left blank (for example `2026.09.`) for the signing officer to
 write in. Untick **Leave the day of the date blank** to print the full date.
 
-The letters print the office's own wording exactly as in its letters, spelling included (for example පරිඝණක,
-යාවත් කාලීන, කළමණාකාරීත්වයේ, වාර්ථා, *Permanancy*, *Nill*): nothing is translated or "corrected". To change a word,
-upload the corrected format (below). A format uploaded for one of these types is used instead; the built-in one
-stays in the **Format** list.
+The letters print the office's own wording, as in its letters, with the spelling mistakes of those letters
+corrected (for example පරිගණක, යාවත්කාලීන, කළමනාකාරීත්වයේ, ජීවන, ස්ථිර, වාර්තා, සලකා, භාරදී, *Permanency*, *Nil*,
+*loss of goods*, *Total of item 6 overleaf*). Nothing is translated. To change a word, upload the corrected format
+(below). A format uploaded for one of these types is used instead; the built-in one stays in the **Format** list.
 
 The Sinhala in a letter comes only from what the office typed: the staff and project records, the letter window,
 and earlier letters. Sinhala saved in letters issued by versions before 1.3.0 (which translated by machine) is not
@@ -458,10 +478,35 @@ projects. Clicking a notification opens the record.
 
 ## 10. Backups and safety
 
-- A backup is made **every day** when the program closes. The last 14 are kept in `WSP Staff Backups`.
-  **Back up now…** makes one at any time.
-- **Restore from a backup…** first saves a copy of the present database, so a restore can itself be undone.
-- Ask IT to include the shared folder in the server's normal backups.
+The program backs up the data by itself; nobody has to remember to do it.
+
+- **When.** A backup is made a few seconds after the program starts, every 4 hours while it is open, and when it
+  closes. When several PCs share the database, a PC does not make one when another PC has just made one.
+- **Checked.** Each backup is opened and checked (SQLite reads every page of it, then the staff and users are read
+  from it) before it is kept. A backup that fails the check is not kept, and the earlier good backups are not
+  touched. If the check finds the database itself damaged, the program says so – then use **Restore from a
+  backup…** with the newest good backup.
+- **Kept** in `WSP Staff Backups` next to the database: one backup for each of the last 14 days on which the
+  program was used, and the first backup of each month for the last 12 months. Backups made before an update or a
+  restore are never removed by the program.
+- **Before an update.** The first time a new version of the program opens the database, a copy of it is kept as it
+  was (`WSP Staff before version 1.3.1 ….db`).
+- **Data & Settings → Data & backups → Backups** shows when the newest backup was made. It shows in red when the
+  newest backup is more than 2 days old or the last backup failed, and a message appears at the foot of the window.
+  - **Back up now** makes and checks a backup at once.
+  - **Save a copy elsewhere…** saves a backup where you choose.
+  - **Restore from a backup…** (System Administrator) checks the backup first and saves a copy of the present data
+    before replacing it, so a restore can itself be undone.
+  - **Open backups folder**.
+- **Second copy on another drive (recommended).** Backups next to the database are lost with it if that disk,
+  the PC or the shared folder fails. Under **Second copy on another drive** the System Administrator chooses a
+  folder on another drive: a USB drive, a second disk or a server folder. This is set on each PC. Every backup,
+  all scanned documents and saved letters, and the letter formats are then copied to
+  `WSP Staff - second copy` in that folder: when the program starts, every 4 hours and when it closes (the
+  documents are copied while the program is open). Only new or changed files are copied. Files removed in the
+  program are kept in the copy. **Copy now** copies at once. If the drive is not connected, the program says so
+  and copies the next time. The `READ ME.txt` in that folder explains how to use the copy after a failure.
+- Ask IT to include the shared folder in the server's normal backups as well.
 - The program log is in `%LOCALAPPDATA%\WSP Project Staff\WSP Staff.log`. Send it to IT if something goes wrong.
 
 ## 11. Program updates

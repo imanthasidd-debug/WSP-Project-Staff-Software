@@ -7,21 +7,23 @@ next to it. SQLite's default rollback journal is used (not WAL), which is the sa
 Windows network shares."""
 from __future__ import annotations
 
-import glob
 import hashlib
 import json
 import os
 import secrets
 import shutil
+import logging
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from . import logic
+from . import backup, logic
+from .theme import VERSION
 
 SCHEMA_VERSION = 2
-DOC_DIR = "WSP Staff Documents"
-BAK_DIR = "WSP Staff Backups"
-BAK_PREFIX = "WSP Staff auto-backup "
+DOC_DIR = backup.DOC_DIR
+BAK_DIR = backup.BAK_DIR
+BAK_PREFIX = backup.BAK_PREFIX
+LOG = logging.getLogger("wspstaff")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -113,6 +115,10 @@ CREATE TABLE IF NOT EXISTS letters (
     created_by TEXT, created_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_letters_emp ON letters(employee_id);
+CREATE TABLE IF NOT EXISTS drafts (
+    username TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, title TEXT, data TEXT, saved_at TEXT,
+    PRIMARY KEY (username, kind, key)
+);
 """
 
 EMP_FIELDS = ["emp_no", "title", "name", "full_name", "designation", "nic", "dob", "gender", "project_id",
@@ -184,10 +190,18 @@ def _clean_value(k, v):
     return v
 
 
+def _ver(v) -> tuple:
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except (TypeError, ValueError):
+        return (0,)
+
+
 class Database:
     def __init__(self, path: str):
         self.path = os.path.abspath(path)
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.update_backup = self._backup_before_update()
         self.conn = sqlite3.connect(self.path, timeout=20)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys=OFF")
@@ -197,9 +211,33 @@ class Database:
             self.set_meta("created_at", _now())
         else:
             self._migrate()
+        if _ver(VERSION) > _ver(self.get_meta("app_version_max")):
+            self.set_meta("app_version_max", VERSION, commit=False)
         self.conn.commit()
         self.user = "system"          # set after sign-in
         self.level = 5
+
+    def _backup_before_update(self) -> str | None:
+        """The first time a newer version of the program opens a database, a copy of it is kept as it was."""
+        if not os.path.exists(self.path) or os.path.getsize(self.path) == 0:
+            return None
+        try:
+            con = sqlite3.connect(self.path, timeout=20)
+            try:
+                if not con.execute("SELECT 1 FROM sqlite_master WHERE name='employees'").fetchone():
+                    return None
+                r = con.execute("SELECT value FROM meta WHERE key='app_version_max'").fetchone()
+            finally:
+                con.close()
+        except sqlite3.Error:
+            r = None
+        if _ver(VERSION) <= _ver(r[0] if r else None):
+            return None
+        try:
+            return backup.before_update(self.path, VERSION)
+        except Exception:  # noqa: BLE001 – the program still opens; the daily backups go on
+            LOG.exception("The copy before the update could not be made")
+            return None
 
     def _migrate(self):
         """Bring a database made by an older version up to date (other PCs may still run the older version)."""
@@ -1083,36 +1121,19 @@ class Database:
         return os.path.join(self.folder, BAK_DIR)
 
     @staticmethod
-    def rolling_backup_of(db_path: str, keep=14) -> str | None:
-        """One automatic backup per day next to the database, newest `keep` kept. Own connection, so it can
-        run on a worker thread while the program closes."""
+    def rolling_backup_of(db_path: str) -> str | None:
+        """Today's automatic backup (checked; older ones thinned out). Own connection, so it can run on a worker
+        thread while the program closes. None when it failed."""
         try:
-            bdir = os.path.join(os.path.dirname(db_path), BAK_DIR)
-            os.makedirs(bdir, exist_ok=True)
-            dest = os.path.join(bdir, f"{BAK_PREFIX}{date.today():%Y-%m-%d}.db")
-            tmp = dest + ".part"
-            src = sqlite3.connect(db_path, timeout=5)
-            try:
-                bk = sqlite3.connect(tmp)
-                with bk:
-                    src.backup(bk)
-                bk.close()
-            finally:
-                src.close()
-            os.replace(tmp, dest)
-            files = sorted(glob.glob(os.path.join(bdir, BAK_PREFIX + "*.db")))
-            for f in files[:-keep]:
-                try:
-                    os.remove(f)
-                except OSError:
-                    pass
-            return dest
-        except Exception:
+            return backup.make_backup(db_path)
+        except Exception:  # noqa: BLE001
+            LOG.exception("The automatic backup failed")
             return None
 
     @staticmethod
     def check_file(src: str):
-        """Raises if `src` is not a WSP Staff database."""
+        """Raises if `src` is not a sound WSP Staff database."""
+        backup.verify(src)
         test = sqlite3.connect(src)
         try:
             test.execute("SELECT COUNT(*) FROM employees").fetchone()
@@ -1124,9 +1145,14 @@ class Database:
         """Replaces the data with a backup file. The present data is saved first as a safety copy."""
         self.require("settings")
         self.check_file(src)
-        safety = os.path.join(self.backups_dir, f"Before restore {datetime.now():%Y-%m-%d %H%M%S}.db")
-        os.makedirs(self.backups_dir, exist_ok=True)
-        self.backup_to(safety)
+        self.conn.commit()
+        name = f"Before restore {datetime.now():%Y-%m-%d %H%M%S}.db"
+        try:
+            safety = backup.make_backup(self.path, name)
+        except backup.BackupError:             # the present data is damaged: it is still kept, as it is
+            os.makedirs(self.backups_dir, exist_ok=True)
+            safety = os.path.join(self.backups_dir, name)
+            shutil.copy2(self.path, safety)
         src_conn = sqlite3.connect(src)
         try:
             with self.conn:
@@ -1183,7 +1209,7 @@ class Database:
     # ------------------------------------------------------------------ letter templates and register
     @property
     def templates_dir(self):
-        return os.path.join(self.folder, "WSP Staff Letter Templates")
+        return os.path.join(self.folder, backup.TPL_DIR)
 
     def list_templates(self) -> list[dict]:
         rows = self._rows("SELECT * FROM templates ORDER BY letter_type, name")
@@ -1303,6 +1329,43 @@ class Database:
                                                                ensure_ascii=False), commit=False)
         if doc:                     # only once the deletion is saved: a failed one leaves the file where it was
             self._park_file(doc)
+
+    # ------------------------------------------------------------------ drafts
+    # What an officer types in the letter and staff windows is saved here every few seconds, so a window closed by
+    # mistake, a crash or a power cut loses nothing: it is offered back when the window is opened again.
+    def save_draft(self, kind: str, key, data: dict, title: str = "") -> bool:
+        if self.conn.in_transaction:      # never commit someone else's half-done change: try again later
+            return False
+        self.conn.execute("INSERT OR REPLACE INTO drafts (username, kind, key, title, data, saved_at) "
+                          "VALUES (?,?,?,?,?,?)", ((self.user or "").lower(), kind, str(key), title,
+                                                   json.dumps(data, ensure_ascii=False, default=str), _now()))
+        self.conn.commit()
+        return True
+
+    def get_draft(self, kind: str, key) -> dict | None:
+        r = self._one("SELECT * FROM drafts WHERE username=? AND kind=? AND key=?",
+                      ((self.user or "").lower(), kind, str(key)))
+        if not r:
+            return None
+        try:
+            r["data"] = json.loads(r.get("data") or "{}") or {}
+        except ValueError:
+            r["data"] = {}
+        return r
+
+    def list_drafts(self, kind: str | None = None) -> list[dict]:
+        q, args = "SELECT username, kind, key, title, saved_at FROM drafts WHERE username=?", [(self.user or "").lower()]
+        if kind:
+            q += " AND kind=?"
+            args.append(kind)
+        return self._rows(q + " ORDER BY saved_at DESC", args)
+
+    def delete_draft(self, kind: str, key):
+        if self.conn.in_transaction:
+            return
+        self.conn.execute("DELETE FROM drafts WHERE username=? AND kind=? AND key=?",
+                          ((self.user or "").lower(), kind, str(key)))
+        self.conn.commit()
 
     # ------------------------------------------------------------------ counts
     def counts(self) -> dict:
