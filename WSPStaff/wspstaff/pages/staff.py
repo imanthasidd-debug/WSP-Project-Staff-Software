@@ -149,8 +149,6 @@ class StaffPage(Page):
             m.addAction(glyph_icon("person", theme.LINK), "Open profile", lambda: self.main.open_employee(e["id"]))
             m.addAction(glyph_icon("contract", theme.LINK), "Contracts && extensions",
                         lambda: self.main.open_employee(e["id"], tab="contracts"))
-            m.addAction(glyph_icon("certificate", theme.LINK), "Cabinet decisions && circulars",
-                        lambda: self.main.open_employee(e["id"], tab="approvals"))
             m.addAction(glyph_icon("attach", theme.LINK), "Documents", lambda: self.main.open_employee(e["id"], tab="documents"))
         if self.main.can("ext_create"):
             m.addSeparator()

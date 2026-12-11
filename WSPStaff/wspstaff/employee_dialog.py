@@ -1,5 +1,5 @@
-"""Staff member window: profile, contracts & extensions, Cabinet decisions & circulars, documents,
-letters and history. With no id it is the 'New appointment' form, which also records the first
+"""Staff member window: profile, contracts & extensions, documents, letters and history (Cabinet decisions and
+circulars have their own section, Approvals & Circulars). With no id it is the 'New appointment' form, which also records the first
 contract and can go straight on to the appointment letter."""
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from .widgets import Banner, DataTable, DateField, icon_button, tool_button
 TITLES = ["Mr.", "Mrs.", "Ms.", "Miss", "Dr.", "Eng."]
 GENDERS = ["Male", "Female"]
 CONTRACT_KINDS = ["Initial appointment", "Extension", "Re-appointment", "Present contract (from staff list)", "Other"]
-TAB_KEYS = ["profile", "contracts", "approvals", "documents", "letters", "history"]
+TAB_KEYS = ["profile", "contracts", "documents", "letters", "history"]
 DATE_KEYS = {"dob", "appointment_date", "duty_report_date", "contract_end", "status_date"}
 MONEY_KEYS = {"salary", "current_salary"}
 
@@ -40,6 +40,7 @@ class EmployeeDialog(AppDialog):
                          key="employee", size=(1060, 780))
         self.main, self.db = main, main.db
         self._loading = False
+        self._si_copied = False                # Sinhala designation copied from other staff (to check)
         self.nav_ids = list(nav_ids or [])
         self.emp_id = emp_id
         self.emp = {}
@@ -65,7 +66,6 @@ class EmployeeDialog(AppDialog):
         self.body.addWidget(self.tabs, 1)
         self._build_profile()
         self._build_contracts()
-        self._build_approvals()
         self.docs = DocumentsPanel(main, "employee", None, can_edit=self.can_edit)
         self.tabs.addTab(self.docs, "Documents")
         self._build_letters()
@@ -111,17 +111,14 @@ class EmployeeDialog(AppDialog):
         f["dob"] = g.add("Date of birth", DateField())
         f["gender"] = g.add("Gender", combo(GENDERS))
         f["nic"].textChanged.connect(self._nic_changed)
-        self._si_auto = set()                  # Sinhala fields the program wrote (rewritten when the English changes)
-        f["name"].textEdited.connect(lambda _t: self._auto_si("name_si"))
-        f["name_si"].textEdited.connect(lambda _t: self._si_typed("name_si"))
 
         g.section("Appointment")
         f["designation"] = g.add("Designation *", combo(self.db.distinct("designation"), editable=True))
         f["designation_si"] = g.add("Designation in Sinhala", combo(self.db.distinct("designation_si"), editable=True),
                                     tip="For the Sinhala letters, e.g. ලිපිකරු/ය.ලේඛක. If it is left empty, the letters "
-                                        "use the Sinhala designation given to other staff with the same designation.")
-        f["designation"].editTextChanged.connect(lambda _t: self._auto_si("designation_si"))
-        f["designation_si"].lineEdit().textEdited.connect(lambda _t: self._si_typed("designation_si"))
+                                        "use the Sinhala designation typed for other staff with the same designation.")
+        f["designation"].editTextChanged.connect(lambda _t: self._same_designation_si())
+        f["designation_si"].lineEdit().textEdited.connect(lambda _t: self._si_typed())
         f["project_id"] = g.add("Cost centre / project *", combo(
             [(p["id"], f"{p.get('cost_centre') or ''} – {p['name']}".strip(" –")) for p in m.visible_projects()]))
         f["work_place"] = g.add("Current work place", combo(self.db.distinct("work_place"), editable=True))
@@ -232,34 +229,6 @@ class EmployeeDialog(AppDialog):
         lay.addWidget(self.x_table, 2)
         self.tabs.addTab(w, "Contracts && extensions")
 
-    def _build_approvals(self):
-        w = QWidget()
-        lay = QVBoxLayout(w)
-        lay.setContentsMargins(0, 10, 0, 0)
-        self.proj_lbl = QLabel()
-        self.proj_lbl.setWordWrap(True)
-        self.proj_lbl.setTextFormat(Qt.RichText)
-        lay.addWidget(self.proj_lbl)
-        lay.addWidget(QLabel("<b>Cabinet decisions for the project</b>"))
-        self.cab_table = DataTable([("ref_no", "Decision No.", "text"), ("decision_date", "Date", "date"),
-                                    ("subject", "Subject", "text"), ("approved_until", "Project period until", "date"),
-                                    ("approved_cost", "Approved cost", "text"), ("_docs", "Docs", "int")],
-                                   table_id="emp_cab", multi=False, widths={"subject": 340},
-                                   empty_title="No Cabinet decisions recorded",
-                                   empty_text="Add them in Approvals & Circulars or in the project.")
-        self.cab_table.activated.connect(lambda r: self._open_record("cabinet", r["id"]))
-        lay.addWidget(self.cab_table, 1)
-        lay.addWidget(QLabel("<b>Circulars that apply</b> (MSD / DMS, Treasury, NWSDB)"))
-        self.circ_table = DataTable([("number", "Circular No.", "text"), ("issued_by", "Issued by", "text"),
-                                     ("issue_date", "Date", "date"), ("subject", "Subject", "text"),
-                                     ("category", "Category", "text"), ("status", "Status", "chip"),
-                                     ("_applies", "Applies to", "text")],
-                                    table_id="emp_circ", multi=False, widths={"subject": 320},
-                                    empty_title="No circulars", empty_text="Add circulars in Approvals & Circulars.")
-        self.circ_table.activated.connect(lambda r: self._open_record("circular", r["id"]))
-        lay.addWidget(self.circ_table, 1)
-        self.tabs.addTab(w, "Cabinet decisions && circulars")
-
     def _build_letters(self):
         w = QWidget()
         lay = QVBoxLayout(w)
@@ -275,7 +244,9 @@ class EmployeeDialog(AppDialog):
         self.b_l_pdf.clicked.connect(lambda: self._open_letter(self._sel(self.l_table), pdf=True))
         self.b_l_save_pdf = icon_button("Save as PDF…", "download", tooltip="Save the letter as a PDF file")
         self.b_l_save_pdf.clicked.connect(lambda: self._open_letter(self._sel(self.l_table), pdf=True, save=True))
-        for b in (self.b_l_new, self.b_l_pdf, self.b_l_save_pdf, self.b_l_open):
+        self.b_l_del = icon_button("Delete", "delete", danger=True, tooltip="Delete a letter issued by mistake")
+        self.b_l_del.clicked.connect(self._delete_letter)
+        for b in (self.b_l_new, self.b_l_pdf, self.b_l_save_pdf, self.b_l_open, self.b_l_del):
             bar.addWidget(b)
         lay.addLayout(bar)
         self.l_table = DataTable([("letter_no", "Letter No.", "text"), ("letter_date", "Date", "date"),
@@ -346,10 +317,9 @@ class EmployeeDialog(AppDialog):
         ro = not self.can_edit
         for k, w in f.items():
             _ro_line(w, ro)
-        self._si_auto.clear()
-        if self.can_edit:                      # empty Sinhala name / designation: show the program's version
-            self._auto_si("name_si")
-            self._auto_si("designation_si")
+        self._si_copied = False
+        if self.can_edit:
+            self._same_designation_si()
         self._original = self._collect()
         self._nic_changed()
         # tabs other than profile need a saved record
@@ -429,7 +399,7 @@ class EmployeeDialog(AppDialog):
 
     def _refresh_tabs(self):
         if not self.emp_id:
-            for t in (self.c_table, self.x_table, self.cab_table, self.circ_table, self.l_table, self.h_table):
+            for t in (self.c_table, self.x_table, self.l_table, self.h_table):
                 t.set_rows([])
             return
         eid = self.emp_id
@@ -442,14 +412,6 @@ class EmployeeDialog(AppDialog):
         for x in xs:
             x["_end"] = x.get("approved_end") or x.get("end_date")
         self.x_table.set_rows(xs)
-        pid = self.emp.get("project_id")
-        p = self.main.projects.get(pid) or {}
-        self.proj_lbl.setText(
-            f"<b>{p.get('name') or 'No project'}</b>" + (f" &nbsp;·&nbsp; cost centre {p['cost_centre']}" if p.get("cost_centre") else "")
-            + (f" &nbsp;·&nbsp; project period until <b>{logic.fmt_date(p['closing_date'])}</b>" if p.get("closing_date") else "")
-            + (f" <span style='color:{theme.MUTED}'>({p['closing_source']})</span>" if p.get("closing_source") else ""))
-        self.cab_table.set_rows([c for c in self.main.cabinet if c.get("project_id") == pid])
-        self.circ_table.set_rows([c for c in self.main.circulars if not c["_ids"] or pid in c["_ids"]])
         self.l_table.set_rows(self.db.list_letters(eid))
         hist = self.db.list_audit(limit=500, entity="employee", entity_id=eid)
         for h in hist:
@@ -478,8 +440,11 @@ class EmployeeDialog(AppDialog):
         self.b_x_new.setVisible(m.can("ext_create"))
         self.b_x_open.setEnabled(bool(self.x_table.selected_rows()))
         self.b_l_new.setVisible(m.can("ext_letter"))
+        sel_l = self.l_table.selected_rows()
         for b in (self.b_l_open, self.b_l_pdf, self.b_l_save_pdf):
-            b.setEnabled(bool(self.l_table.selected_rows()))
+            b.setEnabled(bool(sel_l))
+        self.b_l_del.setVisible(m.can("ext_letter"))
+        self.b_l_del.setEnabled(bool(sel_l and self.db.can_delete_letter(sel_l[0])))
 
     # ================================================================== profile helpers
     def _nic_changed(self, *_):
@@ -547,43 +512,31 @@ class EmployeeDialog(AppDialog):
             if r:
                 set_combo(f["work_place"], r[0])
 
-    # ------------------------------------------------------------------ Sinhala written by the program
-    def _auto_si(self, key):
+    # ------------------------------------------------------------------ Sinhala designation
+    def _same_designation_si(self):
+        """An empty Sinhala designation takes the one typed for other staff with the same designation (marked light
+        blue to check). The program does not translate: names and anything not typed before are left to the officer."""
         if self._loading:
             return
-        from . import sinhala
-        w = self.f[key]
-        cur = (w.currentText() if isinstance(w, QComboBox) else w.text()).strip()
-        if cur and key not in self._si_auto:
+        w = self.f["designation_si"]
+        if w.currentText().strip() and not self._si_copied:
             return                             # typed or saved by an officer: leave it
-        if key == "name_si":
-            val = sinhala.name_si(self.f["name"].text())
-        else:
-            d = self.f["designation"].currentText()
-            val = self.db.sinhala_designation(d) or sinhala.designation_si(d)
+        val = self.db.sinhala_designation(self.f["designation"].currentText()) or ""
         self._loading = True
-        if isinstance(w, QComboBox):
-            w.setEditText(val or "")
-        else:
-            w.setText(val or "")
-            w.setCursorPosition(0)
+        w.setEditText(val)
         self._loading = False
-        if val:
-            self._si_auto.add(key)
-        else:
-            self._si_auto.discard(key)
-        self._mark_si(key)
+        self._si_copied = bool(val)
+        self._mark_si()
 
-    def _si_typed(self, key):
-        self._si_auto.discard(key)
-        self._mark_si(key)
+    def _si_typed(self):
+        self._si_copied = False
+        self._mark_si()
 
-    def _mark_si(self, key):
-        w = self.f[key]
-        auto = key in self._si_auto
-        self.guide.set_check(w, auto)              # light blue: written by the program – check it
-        w.setToolTip("Written in Sinhala by the program from the English – check the spelling, then save"
-                     if auto else "")
+    def _mark_si(self):
+        w = self.f["designation_si"]
+        self.guide.set_check(w, self._si_copied)
+        w.setToolTip("Taken from other staff with the same designation – check it, then save" if self._si_copied
+                     else "")
 
     def _collect(self) -> dict:
         d = {}
@@ -791,13 +744,6 @@ class EmployeeDialog(AppDialog):
             self.main.reload()
             self._after_child()
 
-    def _open_record(self, kind, rid):
-        page = self.main.pages.get("library")
-        if page and hasattr(page, "open_record"):
-            page.open_record(kind, rid)
-            self.main.reload()
-            self._refresh_tabs()
-
     def _letter_menu(self):
         if self.dirty() and not self._save():
             return
@@ -815,6 +761,13 @@ class EmployeeDialog(AppDialog):
         self.main.open_letter(self.emp_id, t, ext)
         self._after_child()
         self.tabs.setCurrentIndex(TAB_KEYS.index("letters"))
+
+    def _delete_letter(self):
+        from .letter_dialog import delete_issued_letter
+        if delete_issued_letter(self, self.main, self._sel(self.l_table)):
+            self.main.reload()
+            self._after_child()
+            self.docs.refresh()
 
     def _open_letter(self, row, pdf=False, save=False):
         if not row:

@@ -39,7 +39,7 @@ OFFICIAL = set(LETTER_TYPES)
 RENAMED_TYPES = {"Service letter": "Service certificate"}      # old name → new name (database migration)
 
 SI_MONTHS = ["ජනවාරි", "පෙබරවාරි", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝස්තු", "සැප්තැම්බර්",
-             "ඔක්තෝබර්", "නොවැම්බර්", "දෙසැම්බර්"]
+             "ඔක්තෝම්බර්", "නොවැම්බර්", "දෙසැම්බර්"]
 DATE_STYLES = {"ymd": "2027.03.31", "dmy": "31.03.2027", "long": "31 March 2027", "month_si": "2027 මාර්තු"}
 
 PLACEHOLDERS = {
@@ -60,7 +60,7 @@ PLACEHOLDERS = {
     "signatory_for": "e.g. for General Manager", "copies_to": "Copies to", "prepared_by": "Prepared by (signed-in user)",
     # Sinhala letters
     "name_si": "Name with initials in Sinhala", "title_si": "මයා / මිය / මෙනවිය (from title / gender)",
-    "salutation_si": "මහත්මයාණෙනි / මහත්මියනි / මෙනවියනි (from the title)",
+    "salutation_si": "මහත්මයාණෙනි / මහත්මියණි / මෙනවියනි (from the title)",
     "designation_si": "Designation in Sinhala", "address": "Postal address",
     "project_si": "Project name in Sinhala", "project_short_si": "Project short name in Sinhala",
     "signatory_name_si": "Signing officer in Sinhala", "signatory_designation_si": "Signing officer's designation in Sinhala",
@@ -134,7 +134,7 @@ EXTRA_LABELS = {
     "gratuity_net": "Net gratuity payable (Rs.)", "bank_details": "Bank details (bank, branch, account No.)",
 }
 # example shown in the empty box in the letter window
-HINTS = {"office_si": "e.g. කළමනාකරු (අම්පාර)", "region_si": "e.g. නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)",
+HINTS = {"office_si": "e.g. කළමණාකරු (අම්පාර)", "region_si": "e.g. නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)",
          "finance_ref": "e.g. මු/වැ/2026/45", "project_address_si": "e.g. පහළ කොන්ඩදෙණිය,\nකටුගස්තොට.",
          "bank_details": "e.g. Manager, Bank of Ceylon, Kandy Branch\nA/C : 0001234567",
          "cola": "e.g. 17,800.00", "professional_allowance": "leave empty if not paid",
@@ -142,27 +142,17 @@ HINTS = {"office_si": "e.g. කළමනාකරු (අම්පාර)", "reg
 # typed in the letter window, but the program suggests a value
 SUGGESTED = {"addressed_to", "reason_si", "leaving_reason", "cola", "deduction", "service_breaks"}
 # offered in a drop-down list (any other text can be typed too)
-def _sinhala_region_choices():
-    from . import sinhala
-    return sinhala.region_choices()
-
-
-def _sinhala_office_choices():
-    from . import sinhala
-    return sorted(set(sinhala.office_choices()))
-
-
+# why the service ends, as the office's end of service letter writes it
+REASON_PERMANENT_SI = "මණ්ඩලීය ස්ථීර පත්වීම් ලැබීම"
 CHOICES = {
-    "reason_si": ["මණ්ඩලීය ස්ථිර පත්වීමක් ලැබීම", "ඔබ සේවයෙන් ඉල්ලා අස්වීම", "ඔබගේ කොන්ත්‍රාත් කාලය අවසන් වීම"],
-    "leaving_reason": ["Permanency", "Resignation", "End of contract", "End of the project", "Retirement"],
+    "reason_si": [REASON_PERMANENT_SI],          # as in the office's letter; any other reason is typed (and kept)
+    "leaving_reason": ["Permanancy", "Resignation", "End of contract", "End of the project", "Retirement"],
     "title_si": ["මයා", "මිය", "මෙනවිය"],
-    "salutation_si": ["මහත්මයාණෙනි", "මහත්මියනි", "මෙනවියනි"],
-    "region_si": _sinhala_region_choices(),
-    "office_si": _sinhala_office_choices(),
+    "salutation_si": ["මහත්මයාණෙනි", "මහත්මියණි", "මෙනවියනි"],
     "period_si": ["වසරක", "මාස හයක", "වසර දෙකක", "මාස තුනක"],
     "leaving_kind": ["Retirement", "Resignation", "Termination", "End of contract"],
     "service_breaks": ["None"],
-    "deduction": ["Nil"],
+    "deduction": ["Nill"],
 }
 # may be left empty: printed as dots on the form, and not asked about when the letter is issued
 OPTIONAL = {"professional_allowance", "compensatory_allowance"}
@@ -171,6 +161,25 @@ MULTILINE = {"copies_to", "office_address", "addressed_to", "address", "projects
 # filled from the staff member's earlier letters when the records do not have them
 REMEMBER = {"name_si", "designation_si", "address", "project_si", "project_short_si", "office_si", "region_si",
             "appointment_letter_no", "appointment_letter_date", "project_address_si", "bank_details"}
+# Sinhala boxes that versions before 1.3.0 filled in by machine translation. Letters issued from 1.3.0 on carry
+# TYPED_SI in their saved values; from other letters (older versions, also one still running on another PC) these
+# boxes are not offered again
+MACHINE_SI = {"name_si", "designation_si", "project_si", "project_short_si", "office_si", "region_si"}
+TYPED_SI = "_typed_si"
+
+
+def _letter_values(r: dict) -> dict:
+    """The values saved with an issued letter, without Sinhala that may be machine translation."""
+    import json
+    try:
+        v = json.loads(r.get("fields") or "{}") or {}
+    except ValueError:
+        return {}
+    if not isinstance(v, dict):
+        return {}
+    if not v.get(TYPED_SI):
+        v = {k: x for k, x in v.items() if k not in MACHINE_SI}
+    return v
 # taken from the letters of other staff at the same place when this staff member has none: the field and what
 # must match (the same project, and for the office also the same work place)
 SHARED = {"office_si": ("project_id", "work_place"), "region_si": ("project_id",), "project_address_si": ("project_id",)}
@@ -284,7 +293,7 @@ def derive(name: str, values: dict) -> str:
     return values.get(name) or ""
 
 
-SALUTATION_SI = {"මයා": "මහත්මයාණෙනි", "මිය": "මහත්මියනි", "මෙනවිය": "මෙනවියනි"}
+SALUTATION_SI = {"මයා": "මහත්මයාණෙනි", "මිය": "මහත්මියණි", "මෙනවිය": "මෙනවියනි"}
 _SI_COUNT = {1: "එක", 2: "දෙක", 3: "තුන", 4: "හතර", 5: "පහ", 6: "හය", 7: "හත", 8: "අට", 9: "නවය", 10: "දහය",
              11: "එකොළහ"}
 
@@ -405,7 +414,6 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
     end_letters = [r for r in issued if r.get("letter_type") == "End of service letter"]
     sal = (ext or {}).get("salary") or emp.get("current_salary") or emp.get("salary")
     status = emp.get("status") or ""
-    guess = sinhala_guesses(db, emp, project or {})
     v = {
         "today": f(date.today()), "letter_date": f(date.today()),
         "title": emp.get("title") or ("Ms." if female else "Mr."), "name": emp.get("name"),
@@ -433,19 +441,20 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
         "prepared_by": (user or {}).get("full_name") or (user or {}).get("username"),
         "addressed_to": "To whom it may concern",
         # gratuity particulars
-        "cola": st["letter_cola"], "deduction": "Nil", "service_breaks": "None",
+        "cola": st["letter_cola"], "deduction": "Nill", "service_breaks": "None",
         "leaving_kind": {"Retired": "Retirement", "Resigned": "Resignation", "Terminated": "Termination",
                          "Contract ended": "End of contract"}.get(status, ""),
         "mobile": emp.get("mobile"), "email": emp.get("email"), "project_director": project.get("director"),
         "extension_ref": (ext or {}).get("ref_no"), "cabinet_until": f((cab or {}).get("approved_until")),
-        # Sinhala letters (written by the program from the English record where the record has none)
-        "name_si": emp.get("name_si") or guess["name_si"], "title_si": title_si(emp),
-        "designation_si": emp.get("designation_si") or db.sinhala_designation(emp.get("designation"))
-        or guess["designation_si"],
+        # Sinhala letters: only what the office typed (the staff and project records, the Sinhala designation typed
+        # for other staff with the same designation); the program does not translate. The rest is typed in the
+        # letter window and offered again next time (remembered()).
+        "name_si": emp.get("name_si"), "title_si": title_si(emp),
+        "designation_si": emp.get("designation_si") or db.sinhala_designation(emp.get("designation")),
         "address": emp.get("address"),
-        "project_si": project.get("name_si") or guess["project_si"],
-        "project_short_si": project.get("short_name_si") or guess["project_short_si"] or project.get("name_si"),
-        "region_si": guess["region_si"], "office_si": guess["office_si"],
+        "project_si": project.get("name_si"),
+        "project_short_si": project.get("short_name_si") or project.get("name_si"),
+        "region_si": None, "office_si": None,
         "signatory_name_si": st["letter_signatory_name_si"],
         "signatory_designation_si": st["letter_signatory_designation_si"],
         "gm_name_si": st["letter_gm_name_si"], "gm_designation_si": st["letter_gm_designation_si"],
@@ -455,55 +464,23 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
                           or (contracts[0].get("start_date") if contracts else None)),
         "service_end": f(service_end),
         "end_letter_date": f(end_letters[0].get("letter_date")) if end_letters else None,
-        "reason_si": CHOICES["reason_si"][{"Resigned": 1, "Contract ended": 2}.get(status, 0)],
+        # the office's letter gives one reason; for a staff member who left for another reason it is typed
+        "reason_si": None if status in ("Resigned", "Contract ended", "Retired", "Terminated", "Deceased",
+                                        "Vacated post") else REASON_PERMANENT_SI,
         "leaving_reason": {"Resigned": "Resignation", "Contract ended": "End of contract", "Retired": "Retirement",
-                           "Terminated": "Termination of contract"}.get(status, "Permanency"),
+                           "Terminated": "Termination of contract", "Vacated post": "Vacation of post",
+                           "Deceased": "Death"}.get(status, "Permanancy"),
     }
     v = {k: ("" if x is None else str(x)) for k, x in v.items()}
     for k in DERIVED_FROM:
         v[k] = v.get(k) or derive(k, v)
-    # which values are the program's own Sinhala (shown for checking; a value typed before wins over them)
-    v[GUESSED_KEY] = ",".join(k for k in guess if guess[k] and v.get(k) == guess[k])
-    return v
-
-
-GUESSED_KEY = "_guessed"
-
-
-def sinhala_guesses(db, emp: dict, project: dict) -> dict:
-    from . import sinhala
-    proj_si = None if project.get("name_si") else sinhala.project_si(project.get("name"))
-    where = (emp.get("work_place"), project.get("name"), project.get("short_name"))
-    return {"name_si": None if emp.get("name_si") else sinhala.name_si(emp.get("name")),
-            "designation_si": None if emp.get("designation_si") else sinhala.designation_si(emp.get("designation")),
-            "project_si": proj_si,
-            "project_short_si": None if project.get("short_name_si") else
-            sinhala.short_si(project.get("name_si") or proj_si),
-            "region_si": sinhala.region_si(*where), "office_si": sinhala.office_si(*where)}
-
-
-# spellings corrected since earlier versions: values typed in letters issued before are read with these fixed
-SI_SPELLING = {"කළමණාකරු": "කළමනාකරු", "කළමණාකාරීත්ව": "කළමනාකාරීත්ව", "මහත්මියණි": "මහත්මියනි"}
-
-
-def respell(v):
-    if isinstance(v, str):
-        for old, new in SI_SPELLING.items():
-            v = v.replace(old, new)
     return v
 
 
 def remembered(db, emp: dict) -> dict:
     """Values typed in earlier letters, for fields the records do not keep: this staff member's own letters
     first (newest first), then for SHARED fields the letters of other staff at the same project / work place."""
-    import json
-
-    def fields(r):
-        try:
-            v = json.loads(r.get("fields") or "{}") or {}
-        except ValueError:
-            return {}
-        return v if isinstance(v, dict) else {}
+    fields = _letter_values
     mem = {}
     eid = emp.get("id")
     if not eid:
@@ -511,7 +488,7 @@ def remembered(db, emp: dict) -> dict:
     for r in db.list_letters(eid):
         for k, v in fields(r).items():
             if k in REMEMBER and k not in mem and v and v != BLANK:
-                mem[k] = respell(v)
+                mem[k] = v
     want = [k for k in SHARED if k not in mem]
     if want:
         people = {}
@@ -528,7 +505,7 @@ def remembered(db, emp: dict) -> dict:
                        for a in keys):
                     v = fields(r).get(k)
                     if v and v != BLANK:
-                        mem[k] = respell(v)
+                        mem[k] = v
                         want.remove(k)
             if not want:
                 break
@@ -538,20 +515,13 @@ def remembered(db, emp: dict) -> dict:
 def past_values(db, keys, limit: int = 15) -> dict:
     """For each field, what was typed in earlier letters (any staff member), most used first – offered in the
     field's drop-down list so the same answer need not be typed again."""
-    import json
     from collections import Counter
     keys = set(keys)
     seen = {k: Counter() for k in keys}
     for r in db.list_letters()[:600]:
-        try:
-            vals = json.loads(r.get("fields") or "{}") or {}
-        except ValueError:
-            continue
-        if not isinstance(vals, dict):
-            continue
-        for k, v in vals.items():
+        for k, v in _letter_values(r).items():
             if k in keys and isinstance(v, str) and v.strip() and v != BLANK and "\n" not in v and len(v) <= 160:
-                seen[k][respell(v.strip())] += 1
+                seen[k][v.strip()] += 1
     return {k: [v for v, _n in c.most_common(limit)] for k, c in seen.items() if c}
 
 

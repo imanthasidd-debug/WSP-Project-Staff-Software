@@ -236,8 +236,9 @@ class WorkPage(QWidget):
              ("_what", "To complete", "text")], widths={"name": 200, "_what": 420}, multi=True)
         self.s_records.add("Open record", "edit", lambda: self._record(self.s_records), primary=True)
         self.s_records.b_si = self.s_records.add(
-            "Fill Sinhala details", "sync", self._fill_sinhala, needs="none",
-            tip="Write the Sinhala name and designation used in the letters for every staff member who has none")
+            "Type Sinhala details", "edit", self._fill_sinhala, needs="none",
+            tip="Type the Sinhala name and designation used in the letters for every staff member who has none, "
+                "in one list")
         self.s_records.table.activated.connect(lambda r: self._record(self.s_records))
 
         self.s_soon = Section(
@@ -412,8 +413,8 @@ class WorkPage(QWidget):
         self.refresh()
 
     def _fill_sinhala(self):
-        from .. import sinhala
-        sinhala.fill_missing(self.main)
+        from ..sinhala_dialog import open_list
+        open_list(self.main)
 
     def _open_soon(self):
         r = self._one(self.s_soon)

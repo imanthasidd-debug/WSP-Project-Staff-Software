@@ -54,8 +54,11 @@ class LettersPage(Page):
         self.b_staff.clicked.connect(self._open_staff)
         self.b_export = icon_button("Export", "export")
         self.b_export.clicked.connect(self._export)
+        self.b_del = icon_button("Delete letter", "delete", danger=True,
+                                 tooltip="Delete a letter issued by mistake (its Word file is taken out of the documents)")
+        self.b_del.clicked.connect(self._delete_letter)
         self.b_new.hide()               # the header has "New letter"
-        for b in (self.b_pdf, self.b_save_pdf, self.b_open, self.b_staff, self.b_export):
+        for b in (self.b_pdf, self.b_save_pdf, self.b_open, self.b_staff, self.b_export, self.b_del):
             bar.addWidget(b)
         rl.addLayout(bar)
         self.table = DataTable(REG_COLS, table_id="letters", hidden=("template", "created_at", "_emp_no"),
@@ -169,6 +172,8 @@ class LettersPage(Page):
         for b in (self.b_open, self.b_pdf, self.b_save_pdf):
             b.setEnabled(bool(sel and sel[0].get("document_id")))
         self.b_staff.setEnabled(bool(sel and sel[0].get("employee_id")))
+        self.b_del.setVisible(self.main.can("ext_letter"))
+        self.b_del.setEnabled(bool(sel and self.main.db.can_delete_letter(sel[0])))
         f = self._sel_fmt()
         self.b_edit.setEnabled(bool(f))
         self.b_fopen.setEnabled(bool(f))
@@ -203,6 +208,12 @@ class LettersPage(Page):
         r, doc = self._letter_doc()
         if doc:
             pdf.view_or_save(self, doc["path"], save, what=f"letter {r.get('letter_no') or ''}".strip(), main=self.main)
+
+    def _delete_letter(self):
+        from ..letter_dialog import delete_issued_letter
+        sel = self.table.selected_rows()
+        if sel and delete_issued_letter(self, self.main, sel[0]):
+            self.main.reload()
 
     def _open_staff(self):
         sel = self.table.selected_rows()

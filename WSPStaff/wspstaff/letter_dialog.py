@@ -138,7 +138,8 @@ class LetterDialog(AppDialog):
         hint = QLabel("Values come from the staff record, the project, its Cabinet decision and the letter settings; "
                       "change any of them for this letter only. <b style='color:%s'>Amber boxes are empty</b> – fill "
                       "them in, or they print as “……………………”. <b>Light blue boxes were filled in by the program</b> "
-                      "(Sinhala written from the English record, amounts worked out) – check them. Click a name in the "
+                      "(amounts worked out, values typed in an earlier letter) – check them. The program does not translate: "
+                      "type any Sinhala that is not in the records; it is kept for the next letter. Click a name in the "
                       "strip below to go to its box." % theme.FILL_NEED_TEXT)
         hint.setObjectName("Muted")
         hint.setWordWrap(True)
@@ -367,10 +368,10 @@ class LetterDialog(AppDialog):
         w = self.fields[k]
         self._loading = True
         _set(w, v)
-        guessed = bool(v) and k in getattr(self, "guessed", ()) and k not in self.edited
+        earlier = bool(v) and k in getattr(self, "earlier", ()) and k not in self.edited
         worked = bool(v) and k in letters.DERIVED_FROM and k not in self.edited
-        self.guide.set_check(w, guessed or worked)     # light blue: filled in by the program – check it
-        w.setToolTip("Written in Sinhala by the program from the English record – check the spelling" if guessed
+        self.guide.set_check(w, earlier or worked)     # light blue: filled in by the program – check it
+        w.setToolTip("As typed in an earlier letter – check it, or type over it" if earlier
                      else "Worked out by the program – check it, or type over it" if worked
                      else f"{{{{{k}}}}} in the Word format")
         self._loading = False
@@ -382,14 +383,14 @@ class LetterDialog(AppDialog):
         if emp:
             proj = self.db.get_project(emp.get("project_id"))
             self.ctx = letters.context(self.db, emp, proj, ext, self.main.user, self.letter_type)
-            guessed = set(filter(None, self.ctx.get(letters.GUESSED_KEY, "").split(",")))
+            earlier = set()
             for k, v in letters.remembered(self.db, emp).items():
-                if not self.ctx.get(k) or k in guessed:     # what an officer typed before beats the program's guess
+                if not self.ctx.get(k):                 # not in the records: what was typed in an earlier letter
                     self.ctx[k] = v
-                    guessed.discard(k)
-            self.guessed = guessed
+                    earlier.add(k)
+            self.earlier = earlier
         else:
-            self.guessed = set()
+            self.earlier = set()
             self.ctx = letters.context(self.db, {"name": ""}, None, None, self.main.user, self.letter_type)
             for k in list(self.ctx):
                 if k not in letters.HEAD_KEYS and k not in ("today", "letter_date") and k not in letters.SUGGESTED:
@@ -519,7 +520,7 @@ class LetterDialog(AppDialog):
             lid = self.db.add_letter({"letter_no": no, "letter_date": self.f_date.value() or date.today().isoformat(),
                                       "letter_type": self.letter_type, "template": self.tpl_name, "employee_id": eid,
                                       "extension_id": ext_id, "subject": subject,
-                                      "fields": {k: v.get(k) for k in self.names}}, path)
+                                      "fields": {**{k: v.get(k) for k in self.names}, letters.TYPED_SI: 1}}, path)
         except Exception as e:  # noqa: BLE001
             error(self, "The letter was not issued", e)
             return
@@ -533,6 +534,7 @@ class LetterDialog(AppDialog):
         row = next((r for r in self.db.list_letters(eid) if r["id"] == lid), {})
         doc = next((d for d in self.db.list_documents("employee", eid) if d["id"] == row.get("document_id")), None)
         self.issued = {"id": lid, "letter_no": no, "letter_date": self.f_date.value(), "path": doc and doc["path"]}
+        self._keep_sinhala(emp)
         # extension letters close the workflow step
         if ext_id:
             x = self.db.get_extension(ext_id)
@@ -549,6 +551,30 @@ class LetterDialog(AppDialog):
         self.accept()
 
 
+    def _keep_sinhala(self, emp: dict):
+        """Sinhala typed for this letter goes into the staff and project records that have none, so the next letter
+        has it (a record that has one is not changed: a different value typed here is for this letter only)."""
+        typed = {k: _get(w).strip() for k, w in self.fields.items()}
+        if self.main.can("edit_staff"):
+            upd = {k: typed[k] for k in ("name_si", "designation_si") if typed.get(k) and not emp.get(k)}
+            if upd:
+                try:
+                    self.db.save_employee({"id": emp["id"], **upd}, action="Sinhala details from a letter")
+                except Exception:  # noqa: BLE001 – the letter is issued; the record can be completed later
+                    self.db.conn.rollback()
+        proj = self.db.get_project(emp.get("project_id")) if emp.get("project_id") else None
+        if proj and self.main.can("edit_projects"):
+            upd = {col: typed[k] for k, col in (("project_si", "name_si"), ("project_short_si", "short_name_si"))
+                   if typed.get(k) and not proj.get(col)}
+            if upd.get("short_name_si") and upd["short_name_si"] in (proj.get("name_si"), upd.get("name_si")):
+                del upd["short_name_si"]       # the full name stood in for the short name: not a short name
+            if upd:
+                try:
+                    self.db.save_project({"id": proj["id"], **upd})
+                except Exception:  # noqa: BLE001
+                    self.db.conn.rollback()
+
+
 def _clear(layout):
     while layout.count():
         it = layout.takeAt(0)
@@ -556,3 +582,31 @@ def _clear(layout):
             it.widget().deleteLater()
         elif it.layout():
             _clear(it.layout())
+
+
+def delete_issued_letter(parent, main, row: dict) -> bool:
+    """Asks, then deletes an issued letter (register entry and its saved Word file). True when it was deleted."""
+    if not row:
+        return False
+    db = main.db
+    if not db.can_delete_letter(row):
+        info(parent, "Delete letter", "Only the officer who issued this letter, an AGM or the administrator can "
+             "delete it.", kind="warning")
+        return False
+    x = db.get_extension(row["extension_id"]) if row.get("extension_id") else None
+    ext_note = (f"<br><br>Extension request <b>{x['ref_no']}</b> goes back to <b>Approved</b>, so that a corrected "
+                "letter can be issued." if x and x.get("status") == "Letter issued"
+                and (x.get("letter_no") or "") == (row.get("letter_no") or "") else "")
+    if not ask(parent, "Delete letter",
+               f"Delete letter <b>{row.get('letter_no') or '(no number)'}</b> – {row.get('letter_type') or ''}?<br><br>"
+               "It is taken out of the letters register and its Word file out of the staff member's documents (the "
+               "file is kept in the documents folder's “_removed” folder). The deletion is written in the history."
+               + ext_note, yes="Delete letter", danger=True):
+        return False
+    try:
+        db.delete_letter(row["id"])
+    except Exception as e:  # noqa: BLE001
+        error(parent, "The letter was not deleted", e)
+        return False
+    main.toast(f"Letter {row.get('letter_no') or ''} deleted".replace("  ", " "))
+    return True

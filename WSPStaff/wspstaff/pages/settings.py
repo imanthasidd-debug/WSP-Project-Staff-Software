@@ -28,6 +28,8 @@ RULE_FLAGS = [
     ("block_age_limit", "Do not allow extensions past the age limit (otherwise only a warning)"),
     ("require_recommendation", "Requests need a recommendation (level 3) before approval (level 4)"),
     ("separation_of_duties", "The officer who prepared or recommended a request cannot approve it"),
+    ("pd_request_recommends", "A request a Project Director submits counts as their recommendation (it goes "
+                              "straight to approval)"),
 ]
 
 

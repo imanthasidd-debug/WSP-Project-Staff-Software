@@ -18,6 +18,7 @@ DEFAULT_RULES = {
     "block_age_limit": 0,         # 1 = an extension past the age limit cannot be submitted at all
     "require_recommendation": 1,  # 1 = Submitted → Recommended → Approved; 0 = approver may act on Submitted
     "separation_of_duties": 1,    # 1 = nobody approves a request they prepared or recommended
+    "pd_request_recommends": 1,   # 1 = a request a Project Director submits counts as their recommendation
 }
 
 EMP_STATUSES = ["Active", "Resigned", "Contract ended", "Vacated post", "Transferred out", "Retired",
@@ -25,8 +26,8 @@ EMP_STATUSES = ["Active", "Resigned", "Contract ended", "Vacated post", "Transfe
 PMU_OM = ["PMU", "O&M"]
 APPOINTMENT_BASIS = ["Project Contract", "Contract", "Permanent", "Casual", "Secondment", "Other"]
 PERFORMANCE = ["Not evaluated", "Excellent", "Good", "Satisfactory", "Unsatisfactory"]
-DOC_TYPES = ["Appointment letter", "Extension letter", "Performance evaluation", "NIC copy",
-             "Educational certificates", "Medical report", "Cabinet decision", "MSD / DMS approval",
+DOC_TYPES = ["Appointment letter", "Extension request letter", "Extension letter", "Performance evaluation",
+             "NIC copy", "Educational certificates", "Medical report", "Cabinet decision", "MSD / DMS approval",
              "Circular", "Correspondence", "Other"]
 ISSUERS = ["Department of Management Services (MSD/DMS)", "Ministry of Public Administration",
            "Ministry of Finance / Treasury", "Ministry of Water Supply", "Cabinet Office",
@@ -61,7 +62,7 @@ ROLE_HELP = {
 PERMS = {
     "view_personal": 2, "edit_staff": 2, "import": 2, "documents": 2, "edit_projects": 2,
     "edit_library": 2, "ext_create": 2, "ext_submit": 2, "ext_letter": 2,
-    "ext_recommend": 3, "ext_approve": 4, "audit": 4, "letter_formats": 4,
+    "ext_recommend": 3, "ext_approve": 4, "audit": 4, "letter_formats": 4, "letter_delete": 4,
     "delete": 5, "users": 5, "settings": 5,
 }
 
@@ -102,7 +103,8 @@ ACTIONS = {
     "reject": ("Reject", ("Recommended",), "Rejected", "ext_approve", True),
     "return_app": ("Return for correction", ("Recommended",), "Returned", "ext_approve", True),
     "letter": ("Record letter issued", ("Approved",), "Letter issued", "ext_letter", False),
-    "cancel": ("Cancel request", ("Draft", "Returned", "Submitted"), "Cancelled", "ext_create", True),
+    "cancel": ("Cancel request", ("Draft", "Returned", "Submitted", "Recommended"), "Cancelled", "ext_create",
+               True),
 }
 ACTION_PAST = {"submit": "Submitted", "recommend": "Recommended", "not_recommend": "Not recommended",
                "return_rec": "Returned for correction", "approve": "Approved", "reject": "Rejected",
@@ -123,8 +125,23 @@ def allowed_actions(ext: dict, level: int, username: str, rules: dict | None = N
         if key == "cancel" and status == "Submitted" and not can(level, "ext_approve") \
                 and (ext.get("created_by") or "").lower() != (username or "").lower():
             continue          # only the preparer (or an approving officer) withdraws a submitted request
+        if key == "cancel" and status == "Recommended":
+            u = (username or "").lower()
+            own = (ext.get("submitted_by") or "").lower() == (ext.get("recommended_by") or "").lower()
+            if not own or not (can(level, "ext_approve") or u in ((ext.get("submitted_by") or "").lower(),
+                                                                (ext.get("created_by") or "").lower())):
+                continue      # a Project Director's own request: they, its preparer or an approving officer withdraw it
         out.append(key)
     return out
+
+
+def submit_recommends(level: int, rules: dict | None = None) -> bool:
+    """A request submitted by a Project Director (an officer who recommends but does not approve) goes on as
+    recommended by them: their own request is their recommendation. Another officer must still approve it. An AGM or
+    the administrator who enters a request still sends it for the Project Director's recommendation."""
+    rules = rules or DEFAULT_RULES
+    return bool(int(rules.get("require_recommendation", 1)) and int(rules.get("pd_request_recommends", 1))) \
+        and can(level, "ext_recommend") and not can(level, "ext_approve")
 
 
 def sod_conflict(ext: dict, action: str, username: str, rules: dict | None = None) -> str | None:

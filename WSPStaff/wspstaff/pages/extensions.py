@@ -15,10 +15,12 @@ COLUMNS = [("ref_no", "Request", "text"), ("batch_ref", "Batch", "text"), ("_emp
            ("current_end", "Present contract until", "date"), ("start_date", "Extend from", "date"),
            ("_end", "Extend to", "date"), ("status", "Status", "chip"), ("_waiting", "Waiting for", "text"),
            ("_age_days", "Days at this step", "int"), ("performance", "Performance", "text"),
+           ("request_from", "Requested by", "text"), ("request_ref", "Request letter No.", "text"),
            ("_created_name", "Prepared by", "text"), ("recommended_by", "Recommended by", "text"),
            ("approved_by", "Approved by", "text"), ("letter_no", "Letter No.", "text"),
            ("letter_date", "Letter date", "date"), ("updated_at", "Last action", "date")]
-HIDDEN = ("batch_ref", "_emp_no", "performance", "recommended_by", "letter_date", "updated_at", "current_end")
+HIDDEN = ("batch_ref", "_emp_no", "performance", "recommended_by", "letter_date", "updated_at", "current_end",
+          "request_ref")
 
 VIEWS = [("mine", "My queue"), ("open", "In progress"), ("letter", "Approved – letter to issue"),
          ("done", "Completed"), ("closed", "Not approved / cancelled"), ("all", "All")]

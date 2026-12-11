@@ -242,7 +242,7 @@ def letterhead(d: _Doc):
     d.p(("ජාතික ජලසම්පාදන හා ජලාපවහන මණ්ඩලය", {"bold": True, "size": 13.5}), cell=mid, align=CENTER)
     d.p(("NATIONAL WATER SUPPLY & DRAINAGE BOARD", {"font": TNR, "bold": True, "size": 11}), cell=mid, align=CENTER,
         after=2)
-    d.p(("ගාලු පාර, රත්මලාන. ", {"bold": True, "size": 12}), ("Galle Road, Ratmalana.", {"font": TNR, "bold": True,
+    d.p(("ගාලුපාර , රත්මලාන.", {"bold": True, "size": 12}), ("Galle Road, Ratmalana.", {"font": TNR, "bold": True,
                                                                                          "size": 10}),
         cell=mid, align=CENTER)
     d.picture(seal, "letterhead_nwsdb.png", 2.7, align=RIGHT)
@@ -301,19 +301,19 @@ def extension_letter(path: str) -> str:
             ("2.", "{{duty_report_date:ymd}} දින සිට ඔබ සේවයේ අවශ්‍යතාවය මත {{region_si}} යටතේ {{office_si}} "
                    "කාර්යාලය වෙත අනුයුක්ත කර ඇති අතර එම ව්‍යාපෘති කොන්ත්‍රාත් සේවා කාලය {{current_end:ymd}} දිනෙන් "
                    "අවසන් වේ."),
-            ("3.", "සේවයේ අවශ්‍යතාවය හා කළමනාකාරීත්වයේ අනුමැතිය මත ඔබගේ කොන්ත්‍රාත් සේවා කාලය {{from_date:ymd}} "
+            ("3.", "සේවයේ අවශ්‍යතාවය හා කළමණාකාරීත්වයේ අනුමැතිය මත ඔබගේ කොන්ත්‍රාත් සේවා කාලය {{from_date:ymd}} "
                    "දින සිට {{to_date:ymd}} දින දක්වා දීර්ඝ කරන ලද බව මෙයින් දන්වමි."),
             ("4.", "{{from_date:ymd}} දින සිට ඉදිරියට ඔබට රු {{salary}}ක මාසික මුළු දීමනාවක් ගෙවනු ලැබේ. (මීට "
-                   "අමතරව ඔබට ජීවන වියදම් දීමනාවද ගෙවනු ලැබේ)"),
+                   "අමතරව ඔබට පීවන වියදම් දීමනාවද ගෙවනු ලැබේ)"),
             ("5.", "{{appointment_letter_date:ymd}} දිනැති ලිපියෙහි සෙසු කොන්දේසි වල වෙනසක් සිදු නොවේ.")):
         d.p(f"{no}\t{text}", align=JUSTIFY, left=1.27, first=-1.27, tabs=[1.27], after=11)
     d.gap(40)
     d.p("{{signatory_name_si}}\tඅ.කළේ / {{gm_name_si}}", tabs=[10.16], keep_next=True)
     d.p("{{signatory_designation_si}}\t{{gm_designation_si}}", tabs=[10.16], after=30)
     d.p("පිටපත් :", after=8, keep_next=True)
-    copies(d, [("1.", "නියෝජ්‍ය සාමාන්‍යාධිකාරී (මුදල්)",
-                "{{from_date:month_si}} මස සිට පරිගණක පද්ධතිය යාවත්කාලීන කිරීමට කටයුතු කර ඇත."),
-               ("2.", "නියෝජ්‍ය සාමාන්‍යාධිකාරී (අ/වි)", "දැන ගැනීම සඳහා"),
+    copies(d, [("1.", "නියෝජ්‍ය සාමාන්‍යාධිකාරී ( මුදල්)",
+                "{{from_date:month_si}} මස සිට පරිඝණක පද්ධතිය යාවත් කාලීන කිරීමට කටයුතු කර ඇත."),
+               ("2.", "නියෝජ්‍ය සාමානාධීකාරී ( අ/වි)", "දැන ගැනීම සදහා"),
                ("3.", "{{region_si}}", "දැන ගැනීම සඳහා"),
                ("4.", "ව්‍යාපෘති අධ්‍යක්ෂ ({{project_short_si}})", "අ.ක.ස.")],
            indent=0.64, widths=[0.63, 8.19, 7.1])
@@ -365,11 +365,11 @@ def end_of_service_letter(path: str) -> str:
     d.p("{{signatory_designation_si}}", after=30)
     d.p("පිටපත් -", after=12, keep_next=True)
     copies(d, [("1.", "නියෝජ්‍ය සාමාන්‍යාධිකාරී (මුදල්)",
-                "ව්‍යාපෘති කොන්ත්‍රාත් පදනමට අදාළව අවසන් මස වැටුප් විස්තරය හා අයවීම් වාර්තාවක් එවීම සඳහා. "
+                "ව්‍යාපෘති කොන්ත්‍රාත් පදනමට අදාළව අවසන් මස වැටුප් විස්තරය හා අයවීම් වාර්ථාවක් එවීම සඳහා. "
                 "({{service_end:month_si}} මස සිට පරිගණක පද්ධතිය හරහා වැටුප් නතර කිරීමට කටයුතු කර ඇත)"),
-               ("2.", "නියෝජ්‍ය සාමාන්‍යාධිකාරී (අ/වි)", "දැ.ගැ.ස."),
+               ("2.", "නියෝජ්‍ය සාමාන්‍යාධිකාරී (අ/වි)", "දැ.ගැ.ස"),
                ("3.", "ව්‍යාපෘති අධ්‍යක්ෂ ({{project_short_si}})", "දැ.ගැ.ස."),
-               ("4.", "{{office_si}}", "මණ්ඩලීය බඩු බාහිරාදිය නිසි පරිදි භාර ගෙන ඒ පිළිබඳ වාර්තාවක් එවීමට හා "
+               ("4.", "{{office_si}}", "මණ්ඩලීය බඩු භාහිරාදිය නිසි පරිදි භාර ගෙන ඒ පිලිබඳ වාර්ථාවක් එවීමට හා "
                                        "නිවාඩු විස්තර එවීමට")],
            indent=1.27, widths=[0.63, 6.99, 7.67])
     return d.save(path)
@@ -381,7 +381,7 @@ def release_letter(path: str) -> str:
     letterhead(d)
     ref_line(d)
     addressee_si(d)
-    d.p("ව්‍යාපෘති කොන්ත්‍රාත් සේවය අවසන් කිරීම\n"
+    d.p("ව්‍යාපෘති කොන්ත්‍රාත් සේවය අවසන් කිරිම\n"
         "{{name_si}} {{title_si}} / {{designation_si}} / සේ.අංක - {{emp_no}}", bold=True, underline=True,
         align=CENTER, before=4, after=14)
     d.p("උක්ත මැයෙන් යුත් මාගේ සමාංක හා {{end_letter_date:ymd}} දිනැති ලිපිය හා බැඳේ.", after=11)
@@ -418,19 +418,19 @@ def appointment_letter(path: str) -> str:
         align=JUSTIFY, after=11)
     for no, text in (
             ("02.", "ඔබගේ සේවා යෝජකයා වනුයේ ඉහත ව්‍යාපෘතියේ ව්‍යාපෘති අධ්‍යක්ෂකවරයාය. පරිපාලනමය අවශ්‍යතාවය මත "
-                    "වැටුප් ගෙවීම් කටයුතු, සේවක අර්ථ සාධක අරමුදල් කටයුතු හා සේවා නියුක්තිකයින්ගේ භාර අරමුදල් කටයුතු "
-                    "ජාතික ජලසම්පාදන හා ජලාපවහන මණ්ඩලයේ පවතින පද්ධතීන් හරහා සිදු කරනු ඇත."),
+                    "වැටුප් ගෙවීම් කටයුතු සේවක අර්ථ සාධක අරමුදල් කටයුතු හා සේවා නියුක්තිකයින්ගේ භාර අරමුදල් කටයුතු "
+                    "ජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලයේ පවතින පද්ධතීන් හරහා සිදුකරනු ඇත."),
             ("03.", "තාවකාලික කොන්ත්‍රාත් පත්වීම් කාල සීමාව තුළ ඔබට පවරනු ලබන රාජකාරී මොනවාද යන්න ඔබ අනුයුක්ත "
-                    "කරන අංශයේ අංශ ප්‍රධානියා විසින් තීරණය කරනු ඇත. එම පත්වීම හේතුවෙන් ඔබට කිසි ලෙසකින් වත් ස්ථිර "
-                    "තනතුරක් ලැබීමට හිමිකමක් නොලබන අතර, ස්ථිර සේවකයින් ලබන වෙනත් වරප්‍රසාද හා අයිතිවාසිකම් "
-                    "භුක්තිවිඳීමට ඔබ හිමිකමක් නොලබනු ඇත. තාවකාලිකව පවරනු ලබන රාජකාරීන් ඉටු කෙරෙන කාල සීමාව තුළ "
+                    "කරන අංශයේ අංශ ප්‍රධානියා විසින් තීරණය කරනු ඇත. එම පත්වීම හේතුවෙන් ඔබට කිසි ලෙසකින් වත් ස්ථීර "
+                    "තනතුරක් ලැබීමට හිමිකමක් නොලබන අතර, ස්ථීර සේවකයින් ලබන වෙනත් වරප්‍රසාද හා අයිතිවාසිකම් "
+                    "භුක්තිවිඳිමට ඔබ හිමිකමක් නොලබනු ඇත. තාවකාලිකව පවරනු ලබන රාජකාරීන් ඉටු කෙරෙන කාල සීමාව තුළ "
                     "ඔබගේ සේවයට පැමිණීම, වැඩ හා හැසිරීම පිළිබඳව මණ්ඩලය සෑහීමකට පත් නොවුණහොත් පෙර කල් දීමක් ඇතිව හෝ "
                     "නැතිව කොන්ත්‍රාත් ගිවිසුම අවලංගු කරනු ලැබේ."),
             ("04.", "ඔබට සියලු දීමනා සහිතව රු. {{salary}} ක මාසික දීමනාවක් ගෙවනු ලැබේ. (මීට අමතරව ඔබට ජීවන "
-                    "වියදම් දීමනාවද ගෙවනු ලැබේ.)"),
+                    "වියදම් දීමනාවද ගෙවනු ලැබේ."),
             ("05.", "රාජකාරී සඳහා ඔබ ව්‍යාපෘති අධ්‍යක්ෂක ({{project_short_si}}) වෙත අනුයුක්ත කරන අතර, රාජකාරී සඳහා "
                     "වාර්තා කිරීමට ප්‍රථම ඔබගේ සහතික පත්‍ර, ඒවායේ සහතික පිටපත් ව්‍යාපෘති අධ්‍යක්ෂක "
-                    "({{project_short_si}}) වෙත භාරදී අර්ථ සාධක අරමුදල් කටයුතු සඳහා අවශ්‍ය ආකෘති පත්‍ර එදිනට අත්සන් "
+                    "({{project_short_si}}) වෙත බාරදී අර්ථ සාධක අරමුදල් කටයුතු සඳහා අවශ්‍ය ආකෘති පත්‍ර එදිනට අත්සන් "
                     "කර ආපසු භාරදිය යුතුවේ."),
             ("06.", "ඔබ සේවක අර්ථ සාධක අරමුදලට දායකවිය යුතු අතර, ඔබ සේවයේ යෙදී සිටින තෙක් 1958 අංක 15 දරණ "
                     "සේවක අර්ථ සාධක පනත යටතේ එහි සාමාජිකත්වය දැරිය යුතුවේ. ඔබ විසින් මෙම අරමුදලට ඔබගේ මාසික "
@@ -445,10 +445,10 @@ def appointment_letter(path: str) -> str:
             ("09.", "මෙම ලිපියේ සඳහන් දින සිට දෙසතියක් ඇතුළත ඔබ විසින් මෙම ලිපියේ සඳහන් කොන්දේසිවලට යටත්ව "
                     "නියම කර ඇති ස්ථානයේ ඉහත සඳහන් තනතුර භාර ගන්නා / නොගන්නා බවද දැන්විය යුතුය. එසේ "
                     "නොකළහොත් දෙසතියක් ඇතුළත මෙම පත්වීම අවලංගුවේ. සේවා ස්ථානය වෙනස් වීම සඳහා කරන ඉල්ලීම් "
-                    "සලකා බලනු නොලැබේ. ඔබ සේවයට වාර්තා කළයුතු ලිපිනය පහත දක්වා ඇත.")):
+                    "සළකා බලනු නොලැබේ. ඔබ සේවයට වාර්ථා කළයුතු ලිපිනය පහත දක්වා ඇත.")):
         d.p(f"{no}\t{text}", align=JUSTIFY, left=1.27, first=-1.27, tabs=[1.27], after=11)
     # where to report: the project office
-    for line in ("ව්‍යාපෘති අධ්‍යක්ෂ", "{{project_si}}", "ජාතික ජලසම්පාදන හා ජලාපවහන මණ්ඩලය"):
+    for line in ("ව්‍යාපෘති අධ්‍යක්ෂ", "{{project_si}}", "ජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය"):
         d.p(line, bold=True, left=2.5, keep_next=True)
     d.p("{{project_address_si}}", bold=True, left=2.5, after=22)
     d.p("මෙයට විශ්වාසී", keep_next=True)
@@ -515,7 +515,7 @@ def gratuity_form(path: str) -> str:
     d.p("Particulars of Salary /\n    wage last drawn", cell=head, after=0)
     d.p("Per Month /\n(Monthly Salaries)\n(Rs. Cts.)", cell=r[0][3], align=CENTER, after=4)
     d.p("Per Day\n(Daily Paid)\n(Rs. Cts.)", cell=r[0][5], align=CENTER, after=4)
-    items = [("I)", "Basic Salary (Consolidated / Wage)", "{{salary}}"),
+    items = [("I)", "Basic Salary\n(Consolidated/Wage", "{{salary}}"),
              ("II)", "Cost of Living Allowance", "{{cola}}"),
              ("", "Professional Allowance", "{{professional_allowance}}"),
              ("", [("Similar Allowances", {"bold": True, "underline": True})], ""),
@@ -563,24 +563,24 @@ def gratuity_form(path: str) -> str:
     d.gap(14)
     t = d.table([0.8, 7.4, 1.4, 0.8, 6.4], tight=True)
     r = rows(t, [("2", "Rate of Gratuity for each\nyear of completed service", "Rs.", "-", "{{gratuity_rate}}"),
-                 ("3", "Gross amount of Gratuity due", "Rs.", "-", "{{gratuity_gross}}"),
+                 ("3", "Gross of amount of Gratuity due", "Rs.", "-", "{{gratuity_gross}}"),
                  ("4", ["Deduction, if any, in the case of an employee whose services have been terminated for "
-                        "reasons of fraud, wilful damage to property or causing the loss of goods, articles or "
+                        "reasons of fraud, willful damage to property or causing the less of goods, articles or "
                         "property, ", ("to the extent of the damage or loss caused by him", u)], "Rs.", "",
                   "{{deduction}}"),
                  ("5", "Net amount of Gratuity payable :", "Rs.", "-", [("{{gratuity_net}}", {"bold": True})]),
                  ("6", ["Intls. and date of ", ("Gratuity Clerk", u)], "", "", ""),
                  ("7", ["Intls. and date of ", ("Staff Officer", u), "\nafter checking :\t", ("Correct", u)], "", "",
                   ""),
-                 ("8", "Addl. GM's approval with Intls. and\ndate", "", "", "Approved."),
+                 ("8", "Addl GM's approval with Intls. and\ndate", "", "", "Approved."),
                  ("9", ["Names and addresses of Heirs, in the\nevent of death before ", ("receiving payment", u)],
                   "", "", ""),
                  ("10", "Date of payment", ":", "", ""),
                  ("11", "Bank Details : {{bank_details}}", None, None, None)], after=14)
     rate_cell = r[0][4]
     rate_cell.paragraphs[-1].paragraph_format.space_after = Pt(2)
-    d.p("Half a month's salary last drawn in the case of a monthly ", ("rated", u), " employee ", ("or", u),
-        " 14 days' salary in the case of any other employee. (Note : Total of item 6 overleaf is to be taken as ",
+    d.p("Half a months salary last drawn in the case of a monthly ", ("rated", u), " employee ", ("or", u),
+        " 14 days salary in the case of any other employee. (Note : Total of item overleaf is to be taken as ",
         ("monthly", u), " salary for this purpose.)", cell=rate_cell, size=11, after=14)
     r[6][1].paragraphs[0].paragraph_format.tab_stops.add_tab_stop(Cm(3.0))
     bank = r[9][1].merge(r[9][4])

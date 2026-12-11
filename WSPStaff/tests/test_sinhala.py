@@ -1,38 +1,11 @@
-"""Sinhala text written by the program, and the values suggested so that officers type less."""
-from wspstaff import letters, sinhala
+"""Sinhala in the letters: only what the office typed (no translation), and the values suggested so that officers
+type less."""
+from wspstaff import letters
 
 
-def test_names_follow_the_office_spelling_of_initials():
-    assert sinhala.name_si("W.V.L. Fernando") == "ඩබ්.වී.එල්. ප්‍රනාන්දු"
-    assert sinhala.name_si("H.K.P.K. JINADASA") == "එච්.කේ.පී.කේ. ජිනදාස"
-    assert sinhala.name_si("") in (None, "")
-
-
-def test_designations_regions_offices_and_projects():
-    assert sinhala.designation_si("Engineering Assistant (Civil)") == "ඉංජිනේරු සහකාර (සිවිල්)"
-    assert sinhala.designation_si("Technical Officer Grade II") == "තාක්ෂණ නිලධාරී II ශ්‍රේණිය"
-    assert sinhala.designation_si("Underwater Basket Weaver") is None          # unknown: left for the officer
-    assert sinhala.region_si("Ampara") == "නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)"
-    assert sinhala.office_si("Ampara") == "කළමනාකරු (අම්පාර)"
-    assert sinhala.project_si("Greater Kurunegala Water Supply and Sanitation Project") == \
-        "මහා කුරුණෑගල ජල සම්පාදන හා සනීපාරක්ෂක ව්‍යාපෘතිය"
-    assert sinhala.region_choices() and sinhala.office_choices()
-
-
-def test_abbreviations_and_offices_are_written_in_sinhala_not_spelled_out():
-    # no English word spelled out letter by letter (WSP was "ව්ස්ප්", Manager "මනගෙර්")
-    assert sinhala.project_si("Kandy Hills WSP") == "මහනුවර කඳුකර ජල සම්පාදන ව්‍යාපෘතිය"
-    assert sinhala.project_si("Regional Manager (Trincomalee)") == "ප්‍රාදේශීය කළමනාකරු (ත්‍රිකුණාමලය)"
-    assert sinhala.project_si("RSC (North)") == "ප්‍රාදේශීය සහාය මධ්‍යස්ථානය (උතුර)"
-    assert sinhala.project_si("RSC (North Central)").endswith("(උතුරු මැද)")
-    assert sinhala.project_si("Additional General Manager - Uva Office") == "අතිරේක සාමාන්‍යාධිකාරී - ඌව කාර්යාලය"
-    assert sinhala.project_si("Colombo Water & Waste Water Management - A D B") == \
-        "කොළඹ ජල හා අපජල කළමනාකරණ - ඒ.ඩී.බී."
-    assert sinhala.project_si("Matara Stage IV WSP") == "මාතර IV අදියර ජල සම්පාදන ව්‍යාපෘතිය"
-    assert sinhala.office_si("OIC (Kaduwela)") == "භාර නිලධාරී (කඩුවෙල)"
-    assert sinhala.office_si("Regional Manager (Kegalle)") == "ප්‍රාදේශීය කළමනාකරු (කෑගල්ල)"
-    assert sinhala.designation_si("GIS Technician") == "භූගෝලීය තොරතුරු පද්ධති කාර්මික ශිල්පී"
-    assert sinhala.short_si("මහනුවර උතුරු පාතදුම්බර ඒකාබද්ධ ජල සම්පාදන ව්‍යාපෘතිය") == "ම.උ.පා.ඒ.ජ.ස.ව්‍යා."
+def test_there_is_no_translator():
+    import importlib.util
+    assert importlib.util.find_spec("wspstaff.sinhala") is None
 
 
 def _staff(db):
@@ -43,26 +16,61 @@ def _staff(db):
     return pid, eid
 
 
-def test_letters_get_sinhala_and_typed_values_win(db):
+def test_letters_use_only_typed_sinhala(db):
     pid, eid = _staff(db)
     emp, proj = db.get_employee(eid), db.get_project(pid)
     ctx = letters.context(db, emp, proj)
-    assert ctx["name_si"] == "ඩබ්.වී.එල්. ප්‍රනාන්දු"
-    assert ctx["office_si"] == "කළමනාකරු (අම්පාර)"
-    guessed = set(ctx[letters.GUESSED_KEY].split(","))
-    assert {"name_si", "office_si", "region_si"} <= guessed            # shown in light blue for checking
-    # a value typed in an earlier letter is remembered and preferred
+    # nothing in the records: nothing written by the program, the letter window asks for it (amber)
+    for k in ("name_si", "designation_si", "project_si", "project_short_si", "office_si", "region_si"):
+        assert ctx[k] == "", k
+    assert "_guessed" not in ctx
+    # a value typed in an earlier letter is remembered, exactly as typed
     db.add_letter({"letter_no": "X/1", "letter_date": "2026-12-01", "letter_type": "Contract extension letter",
-                   "employee_id": eid, "fields": {"name_si": "ඩබ්ලිව්.වී.එල්. ප්‍රනාන්දු"}})
-    assert letters.remembered(db, emp)["name_si"] == "ඩබ්ලිව්.වී.එල්. ප්‍රනාන්දු"
-    # a Sinhala name saved in the record is used as it is, and not marked as the program's
+                   "employee_id": eid, "fields": {"name_si": "ඩබ්.වී.එල්. ප්‍රනාන්දු", "office_si": "කළමණාකරු (අම්පාර)",
+                                                         letters.TYPED_SI: 1}})
+    mem = letters.remembered(db, emp)
+    assert mem["name_si"] == "ඩබ්.වී.එල්. ප්‍රනාන්දු" and mem["office_si"] == "කළමණාකරු (අම්පාර)"
+    # Sinhala saved in the records is used as it is; a Sinhala designation typed for other staff is shared
     db.save_employee({"id": eid, "name_si": "වී. ප්‍රනාන්දු"})
-    ctx = letters.context(db, db.get_employee(eid), proj)
-    assert ctx["name_si"] == "වී. ප්‍රනාන්දු" and "name_si" not in ctx[letters.GUESSED_KEY].split(",")
+    db.save_employee({"name": "A.B. Perera", "designation": "Engineer (Civil)", "designation_si": "ඉංජිනේරු (සිවිල්)",
+                      "project_id": pid, "status": "Active"})
+    db.save_project({"id": pid, "name_si": "අම්පාර ජල සම්පාදන ව්‍යාපෘතිය"})
+    ctx = letters.context(db, db.get_employee(eid), db.get_project(pid))
+    assert ctx["name_si"] == "වී. ප්‍රනාන්දු" and ctx["designation_si"] == "ඉංජිනේරු (සිවිල්)"
+    assert ctx["project_si"] == ctx["project_short_si"] == "අම්පාර ජල සම්පාදන ව්‍යාපෘතිය"
+
+
+def test_letter_words_as_in_the_office_letters(tmp_path):
+    """The fixed wording is the office's own, spelling included (nothing corrected or translated)."""
+    import docx
+    from wspstaff import letter_formats as lf
+
+    def text(builder):
+        d = docx.Document(builder(str(tmp_path / (builder.__name__ + ".docx"))))
+        parts = [p.text for p in d.paragraphs]
+        for t in d.tables:
+            for row in t.rows:
+                parts += [c.text for c in row.cells]
+        return "\n".join(parts)
+    ext = text(lf.extension_letter)
+    for w in ("කළමණාකාරීත්වයේ", "පරිඝණක පද්ධතිය යාවත් කාලීන කිරීමට", "සාමානාධීකාරී ( අ/වි)", "දැන ගැනීම සදහා"):
+        assert w in ext, w
+    eos = text(lf.end_of_service_letter)
+    for w in ("වාර්ථාවක් එවීම සඳහා", "භාහිරාදිය", "ඒ පිලිබඳ වාර්ථාවක්", "ගාලුපාර , රත්මලාන."):
+        assert w in eos, w
+    assert "අවසන් කිරිම" in text(lf.release_letter)
+    app = text(lf.appointment_letter)
+    for w in ("සිදුකරනු ඇත", "ස්ථීර තනතුරක්", "භුක්තිවිඳිමට", "වෙත බාරදී", "සළකා බලනු", "වාර්ථා කළයුතු",
+              "ජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය"):
+        assert w in app, w
+    gra = text(lf.gratuity_form)
+    assert "Gross of amount of Gratuity due" in gra and "willful" in gra and "Half a months salary" in gra
+    assert letters.SI_MONTHS[9] == "ඔක්තෝම්බර්"
+    assert letters.REASON_PERMANENT_SI == "මණ්ඩලීය ස්ථීර පත්වීම් ලැබීම"
 
 
 def test_appointment_salutation_and_period_are_worked_out():
-    assert letters.derive("salutation_si", {"title_si": "මිය"}) == "මහත්මියනි"
+    assert letters.derive("salutation_si", {"title_si": "මිය"}) == "මහත්මියණි"
     assert letters.derive("salutation_si", {"title_si": "මයා"}) == "මහත්මයාණෙනි"
     assert letters.derive("salutation_si", {"title_si": "මෙනවිය"}) == "මෙනවියනි"
     assert letters.derive("period_si", {"from_date": "01 Jun 2026", "to_date": "31 May 2027"}) == "වසරක"
@@ -73,7 +81,7 @@ def test_appointment_salutation_and_period_are_worked_out():
 
 def test_gratuity_is_worked_out_as_on_the_office_form():
     v = {"salary": "150,000.00", "cola": "17,800.00", "professional_allowance": "", "compensatory_allowance": "",
-         "appointment_date": "18 Nov 2013", "service_end": "30 Jun 2026", "deduction": "Nil"}
+         "appointment_date": "18 Nov 2013", "service_end": "30 Jun 2026", "deduction": "Nill"}
     for k in ("total_salary", "completed_years", "gratuity_rate", "gratuity_gross", "gratuity_net"):
         v[k] = letters.derive(k, v)
     assert (v["total_salary"], v["completed_years"], v["gratuity_rate"], v["gratuity_gross"], v["gratuity_net"]) == \
@@ -110,16 +118,3 @@ def test_new_appointment_terms_and_salary_codes(db):
     assert db.usual_terms("Driver") == {}
     scales = db.salary_scales()
     assert scales[0] == "MN 4-2025" and "PL 1-2025" in scales and scales.count("MN 4-2025") == 1
-
-
-def test_reviewed_spellings():
-    """Corrections from the office's review of the conversion list."""
-    from wspstaff import sinhala as S
-    assert S.place_si("Muttur") == "මුතූර්"
-    assert S.place_si("Kotmale") == "කොත්මලේ"
-    assert S.place_si("Hettipola") == "හෙට්ටිපොළ"
-    assert S.designation_si("Draughtsman") == "සැලසුම් ශිල්පී"
-    assert S.designation_si("ICT Officer") == "තොරතුරු හා සන්නිවේදන තාක්ෂණ නිලධාරී"
-    assert S.project_si("PMU – NRW Reduction Project") == \
-        "ව්‍යාපෘති කළමනාකරණ ඒකකය – ආදායම් නොලබන ජලය අඩු කිරීමේ ව්‍යාපෘතිය"
-    assert S.project_si("ADB Funded Matale WSS") == "ඒ.ඩී.බී. අරමුදල් සපයන මාතලේ ජල සම්පාදන යෝජනා ක්‍රමය"

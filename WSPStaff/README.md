@@ -13,8 +13,8 @@ Each user signs in with their own name and password. What they can do depends on
 
 The program opens on **My work**: the requests waiting for you, the letters to issue, the contracts ending with no
 extension started, the records to complete and what is coming up, each with the buttons to finish it. Most boxes
-are drop-down lists or are filled in by the program, so little has to be typed. Sinhala text for the letters is
-written by the program from the English record.
+are drop-down lists or are filled in by the program, so little has to be typed. The program does **not** translate
+into Sinhala: Sinhala names, designations and places are typed by the office once and then used in every letter.
 
 Every window fits the screen, also on a small laptop: a window taller than the screen scrolls, and its buttons
 stay in view. The program has a "liquid glass" look – frosted panels over a soft coloured background – in light
@@ -88,16 +88,16 @@ should read `RESULT: PASSED`.
    length.
 5. Go to **Data & Settings → Letters** and check the letter head, the signing officer (in English and Sinhala),
    the General Manager (Sinhala) and the letter number prefix.
-6. Sinhala text for the letters is written by the program from the English record: names with initials (in the
-   office's spelling, e.g. `W.V.L. Fernando` → `ඩබ්.වී.එල්. ප්‍රනාන්දු`), designations, the regional Deputy General
-   Manager and the office attached to (from the work place), and the project names. These boxes are **light
-   blue**: check the spelling, correct it if needed, and save. A Sinhala value saved or typed once is used from
-   then on instead of the program's. To check them all at once, click **Fill Sinhala details** in **My work →
-   Records to complete**: one list for the designations and one for the names.
-   - NWSDB abbreviations and office words in project and work place names are written in Sinhala, not spelled
-     out: *WSP* → ජල සම්පාදන ව්‍යාපෘතිය, *RSC (North)* → ප්‍රාදේශීය සහාය මධ්‍යස්ථානය (උතුර), *OIC (Kaduwela)* → භාර
-     නිලධාරී (කඩුවෙල), *Regional Manager* → ප්‍රාදේශීය කළමනාකරු. Other capitals are written letter by letter
-     (*ADB* → ඒ.ඩී.බී.).
+6. Type the Sinhala names and designations. The program does not translate: what you type is used exactly as
+   typed. Click **Type Sinhala details** in **My work → Records to complete** for one list of the designations and
+   one of the names of the staff who have none.
+   - A designation is typed once for everyone with it. A Sinhala designation already typed for other staff with
+     the same designation is shown **light blue**, to check.
+   - Tick **Show every active staff member** to check or correct Sinhala already saved (also Sinhala written by
+     versions before 1.3.0, which translated by machine). Each different Sinhala saved for a designation is a row
+     of its own, so correcting one does not change the others.
+   - The project names in Sinhala are typed in the project's record; the region, the office and the like are typed
+     in the letter and offered again for the next letter.
 
 `samples/Sample staff list.xlsx` is a made-up list with the same columns as the real one. You can use it to try
 the program.
@@ -124,8 +124,9 @@ are hidden when the menu is narrowed.
 
 - **Boxes to fill in.** Every window shows which boxes still need you:
   - **Amber** box and label: required and still empty. The label of a box that is always required ends in `*`.
-  - **Light blue** box: the program filled it in (for example Sinhala written from the English record, or an
-    amount worked out for a letter). Check it; it turns white once you change it.
+  - **Light blue** box: the program filled it in (for example a Sinhala designation typed earlier for other staff,
+    a value typed in an earlier letter, or an amount worked out for a letter). Check it; it turns white once you
+    change it.
   - **The strip above the buttons** lists what is still to fill in and what to check. Click a name in it to go
     straight to that box, even on another tab or further down the window. When nothing is missing it says
     **Everything needed is filled in**.
@@ -180,18 +181,35 @@ Once the network is back, choose the shared database again in **Data & Settings*
 | Level | Typical officer | Can |
 |---|---|---|
 | 1 Viewer | Anyone who only needs to look | View staff, projects, approvals and circulars. NIC and date of birth are partly hidden. |
-| 2 Data Entry Officer | HR subject officer | Add and update staff and projects, record Cabinet decisions and circulars, attach documents, import Excel, prepare and submit extension requests, issue letters |
-| 3 Recommending Officer | Project Director / HR Manager | All of level 2, plus recommend, not recommend, or return requests |
-| 4 Approving Officer | Addl. GM / DGM (HR) | All of level 3, plus approve, reject or return; manage letter formats; see the audit log |
+| 2 Data Entry Officer | HR subject officer | Add and update staff and projects, record Cabinet decisions and circulars, attach documents, import Excel, prepare and submit extension requests, issue letters and delete the letters they issued |
+| 3 Recommending Officer | Project Director / HR Manager | All of level 2, plus recommend, not recommend, or return requests; a request they submit themselves counts as their recommendation |
+| 4 Approving Officer | Addl. GM / DGM (HR) | All of level 3, plus approve, reject or return; manage letter formats; delete any letter; see the audit log |
 | 5 System Administrator | HR system administrator | Everything, plus users, rules, database, backups and deleting records |
 
 **Separation of duties** is on by default. Nobody can approve a request that they prepared or recommended. The
 setting is under **Rules**.
 
+A request a **Project Director** (level 3) submits goes straight to the approving officer, recommended by them:
+their own request is their recommendation (another officer still approves it). Until it is decided, the Project
+Director, the officer who prepared it or an approving officer can withdraw it with **Cancel request**. To send
+these requests for a separate recommendation too, untick *A request a Project Director submits counts as their
+recommendation* under **Rules**.
+
 Every addition, change, approval, export and deletion is written to the **audit log**. So is every time someone
 views a personal record.
 
 ## 5. Contract extensions
+
+Most extension requests come from the **Project Director**, by letter. In the request window, the **Request**
+section keeps it:
+- **Requested by** (the Project Director of the staff member's project is first in the list), **Their letter No.**
+  and **Letter date**;
+- **Request** – type the request as it is in the letter;
+- **Attach scanned letter…** – the scanned letter (PDF or picture) is saved in the staff member's documents (the
+  **Documents** tab of the staff record, as *Extension request letter*) and linked to the request; **Open** shows
+  it. It can be attached or replaced until the request is decided, not after.
+
+A Project Director with their own sign-in can also enter the request themselves (see section 4).
 
 1. **Extensions → New extensions** lists the active staff whose contracts end soon and who have no request yet.
    - Choose the people and the new period: suggested, a fixed number of months, or the same dates for all.
@@ -211,6 +229,9 @@ views a personal record.
    - On approval, the new period is added to the staff member's contract history.
 5. Prepare the **extension letter** from the request. The program numbers it, saves a copy in the staff member's
    documents and marks the request *Letter issued*.
+
+**Extensions** shows who asked for each request in the *Requested by* column (and *Request letter No.*, which
+can be shown by right-clicking a column heading).
 
 The justification need not be typed: **Usual reasons** adds the common reasons (work in progress, supervision of
 contracts, no replacement, and so on), and the reasons written for earlier requests are in the list too.
@@ -266,7 +287,7 @@ Then click **Issue letter**. The program then:
 - adds it to the **Letters register**
 
 The program works out:
-- **Appointment letter:** the salutation from the title (මහත්මයාණෙනි / මහත්මියනි / මෙනවියනි) and the contract
+- **Appointment letter:** the salutation from the title (මහත්මයාණෙනි / මහත්මියණි / මෙනවියනි) and the contract
   period in Sinhala from the first contract (වසරක, මාස හයක, වසර දෙකක …). Type the month of the interview and the
   project office's address in Sinhala (where to report); the address is offered again for the next appointment to
   the same project.
@@ -288,6 +309,14 @@ The program works out:
 A letter already issued can be seen or saved as a PDF too: select it in the **Letters register** (or in the staff
 member's **Letters** tab) and click **View PDF** or **Save as PDF…**.
 
+**Deleting a letter.** A letter issued by mistake can be deleted: select it in the **Letters register** (or the
+staff member's **Letters** tab) and click **Delete letter**. The officer who issued it can delete it; an AGM or the
+administrator can delete any letter. The program asks first. It takes the letter out of the register and its Word
+file out of the staff member's documents (the file is kept in the documents folder's `_removed` folder), and writes
+the deletion in the history. A deleted extension letter puts its request back to *Approved*, so that the corrected
+letter can be issued. The number of a deleted letter is not given to the next letter (it may have been sent);
+type it in **Letter No.** to use it again for the corrected letter.
+
 The PDF is made by **Microsoft Word** on the PC, so it looks the same as the letter printed from Word. Where Word is
 not installed, LibreOffice is used if it is. With neither, use **Open in Word** and save the PDF from Word.
 
@@ -299,13 +328,18 @@ Typing is kept to a minimum in the letter window:
 The office's letters print the date with the day left blank (for example `2026.09.`) for the signing officer to
 write in. Untick **Leave the day of the date blank** to print the full date.
 
-The letters were made from the office's own formats. A few spelling mistakes in those formats were corrected:
-පරිගණක, යාවත්කාලීන, බාහිරාදිය, වාර්තාවක්, ඔක්තෝබර්, කළමනාකාරීත්වයේ, වාර්තා, සලකා, භාරදී, මහත්මියනි, *Permanency*,
-*Gross amount*, *loss of goods*, *Nil* and *Half a month's salary*. A format uploaded for one of these types is used
-instead; the built-in one stays in the **Format** list.
+The letters print the office's own wording exactly as in its letters, spelling included (for example පරිඝණක,
+යාවත් කාලීන, කළමණාකාරීත්වයේ, වාර්ථා, *Permanancy*, *Nill*): nothing is translated or "corrected". To change a word,
+upload the corrected format (below). A format uploaded for one of these types is used instead; the built-in one
+stays in the **Format** list.
+
+The Sinhala in a letter comes only from what the office typed: the staff and project records, the letter window,
+and earlier letters. Sinhala saved in letters issued by versions before 1.3.0 (which translated by machine) is not
+offered again.
 
 Databases made by an older version are brought up to date when the new version opens them: the new Sinhala
-fields are added, and letters issued as *Service letter* are listed as *Service certificate*.
+fields and the request fields are added, and letters issued as *Service letter* are listed as *Service
+certificate*.
 
 ### Using your own formats
 

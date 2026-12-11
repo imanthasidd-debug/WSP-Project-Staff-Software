@@ -74,7 +74,8 @@ CREATE TABLE IF NOT EXISTS extensions (
     performance TEXT, justification TEXT, cabinet_id INTEGER, circular_ids TEXT, warnings TEXT,
     status TEXT DEFAULT 'Draft', letter_no TEXT, letter_date TEXT,
     created_by TEXT, created_at TEXT, submitted_by TEXT, submitted_at TEXT, recommended_by TEXT,
-    recommended_at TEXT, approved_by TEXT, approved_at TEXT, updated_at TEXT, updated_by TEXT
+    recommended_at TEXT, approved_by TEXT, approved_at TEXT, updated_at TEXT, updated_by TEXT,
+    request_from TEXT, request_ref TEXT, request_date TEXT, request_text TEXT, request_doc_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS ix_ext_emp ON extensions(employee_id);
 CREATE TABLE IF NOT EXISTS ext_actions (
@@ -131,22 +132,28 @@ EMP_LABELS = {
     "qualifications": "Qualifications", "notes": "Notes",
     "name_si": "Name in Sinhala", "designation_si": "Designation in Sinhala",
     "short_name_si": "Short name in Sinhala",
+    "request_from": "Requested by", "request_ref": "Request letter No.", "request_date": "Request letter date",
+    "request_text": "Request",
 }
 DATE_FIELDS = {"dob", "appointment_date", "duty_report_date", "contract_end", "status_date", "start_date",
                "closing_date", "decision_date", "approved_until", "approval_date", "valid_until", "issue_date",
-               "end_date", "letter_date", "current_end", "approved_end"}
+               "end_date", "letter_date", "current_end", "approved_end", "request_date"}
 MONEY_FIELDS = {"salary", "current_salary"}
 PROJECT_FIELDS = ["cost_centre", "name", "short_name", "category", "funding", "director", "start_date",
                   "closing_date", "closing_source", "status", "notes", "name_si", "short_name_si"]
 # columns added after the first release: (table, column) – added to older databases when they are opened
 ADDED_COLUMNS = [("employees", "name_si"), ("employees", "designation_si"), ("projects", "name_si"),
-                 ("projects", "short_name_si")]
+                 ("projects", "short_name_si"),
+                 # the Project Director's request for an extension (1.3.0)
+                 ("extensions", "request_from"), ("extensions", "request_ref"), ("extensions", "request_date"),
+                 ("extensions", "request_text"), ("extensions", "request_doc_id", "INTEGER")]
 CABINET_FIELDS = ["project_id", "ref_no", "decision_date", "subject", "approved_until", "approved_cost", "notes"]
 CADRE_FIELDS = ["project_id", "designation", "approved", "approval_ref", "approval_date", "valid_until", "notes"]
 CIRCULAR_FIELDS = ["number", "issued_by", "issue_date", "subject", "category", "status", "superseded_by",
                    "project_ids", "summary"]
 EXT_EDIT_FIELDS = ["start_date", "end_date", "salary", "salary_scale", "performance", "justification",
-                   "cabinet_id", "circular_ids", "warnings", "batch_ref"]
+                   "cabinet_id", "circular_ids", "warnings", "batch_ref",
+                   "request_from", "request_ref", "request_date", "request_text"]
 
 
 class ConflictError(Exception):
@@ -196,11 +203,11 @@ class Database:
 
     def _migrate(self):
         """Bring a database made by an older version up to date (other PCs may still run the older version)."""
-        for table, col in ADDED_COLUMNS:
+        for table, col, *kind in ADDED_COLUMNS:
             have = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
             if col not in have:
                 try:
-                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind[0] if kind else 'TEXT'}")
                 except sqlite3.OperationalError as e:      # another PC added it at the same moment
                     if "duplicate column" not in str(e).lower():
                         raise
@@ -855,6 +862,35 @@ class Database:
                 self._ext_log(xid, "Edited", old["status"], old["status"], "\n".join(changes))
         return changes
 
+    def attach_request_letter(self, xid, src: str) -> int:
+        """Saves the scanned request letter (e.g. from the Project Director) in the staff member's documents and links
+        it to the request. A letter attached earlier stays in the documents."""
+        self.require("ext_create")
+        x = self.get_extension(xid)
+        if not x:
+            raise ValueError("Request not found.")
+        if x["status"] not in logic.EXT_OPEN:
+            raise ValueError(f"The request is '{x['status']}': the letter it was decided on cannot be changed now. "
+                             "Add other letters in the staff member's documents.")
+        title = " ".join(t for t in (x["ref_no"], "request letter", x.get("request_ref") or "") if t)
+        did = self.add_document("employee", x["employee_id"], src, "Extension request letter", title)
+        try:
+            with self.conn:
+                self.conn.execute("UPDATE extensions SET request_doc_id=?, updated_at=?, updated_by=? WHERE id=?",
+                                  (did, _now(), self.user, xid))
+                self._ext_log(xid, "Request letter attached", x["status"], x["status"], os.path.basename(src))
+        except Exception:
+            self.delete_document(did)          # not linked: do not leave a stray copy in the documents
+            raise
+        return did
+
+    def request_letter(self, x: dict | None) -> dict | None:
+        """The scanned request letter linked to a request, if it is still in the staff member's documents."""
+        if not x or not x.get("request_doc_id"):
+            return None
+        return next((d for d in self.list_documents("employee", x["employee_id"])
+                     if d["id"] == int(x["request_doc_id"])), None)
+
     def _ext_log(self, xid, action, frm, to, remarks):
         self.conn.execute("INSERT INTO ext_actions (extension_id, ts, user, level, action, from_status, to_status, remarks) "
                           "VALUES (?,?,?,?,?,?,?,?)", (xid, _now(), self.user, self.level, action, frm, to, remarks or ""))
@@ -876,6 +912,9 @@ class Database:
         if conflict:
             raise AccessError(conflict)
         label, _frm, to, _perm, needs_remarks = logic.ACTIONS[action]
+        past = logic.ACTION_PAST[action]
+        if action == "submit" and logic.submit_recommends(self.level, rules):
+            to, past = "Recommended", "Submitted and recommended"
         if needs_remarks and not (remarks or "").strip():
             raise ValueError("Please give the reason in the remarks.")
         extra = extra or {}
@@ -886,6 +925,8 @@ class Database:
                 raise ValueError("Enter the extension period first.")
             emp = self.get_employee(ext["employee_id"]) or {}
             sets.update(submitted_by=self.user, submitted_at=now, current_end=emp.get("contract_end"))
+            if to == "Recommended":       # a Project Director's own request is their recommendation
+                sets.update(status=to, recommended_by=self.user, recommended_at=now)
         elif action in ("recommend", "not_recommend"):
             sets.update(recommended_by=self.user, recommended_at=now)
         elif action in ("approve", "reject"):
@@ -917,8 +958,8 @@ class Database:
                 detail = f"Letter {sets['letter_no']} dated {logic.fmt_date(sets['letter_date'])}" + (f"\n{remarks}" if remarks else "")
                 self.conn.execute("UPDATE contracts SET letter_no=?, letter_date=? WHERE extension_id=?",
                                   (sets["letter_no"], sets["letter_date"], xid))
-            self._ext_log(xid, logic.ACTION_PAST[action], ext["status"], to, detail)
-            self.audit(f"Extension {logic.ACTION_PAST[action].lower()}", "employee", ext["employee_id"],
+            self._ext_log(xid, past, ext["status"], to, detail)
+            self.audit(f"Extension {past.lower()}", "employee", ext["employee_id"],
                        f"{ext['ref_no']}: {detail}".strip(), commit=False)
             self._notify_ext(ext, action, sets, remarks, rules)
             if commit:
@@ -936,7 +977,7 @@ class Database:
         common = dict(project_id=emp.get("project_id"), link_type="extension", link_id=ext["id"], commit=False)
         owners = {u for u in (ext.get("created_by"), ext.get("submitted_by")) if u and u.lower() != self.user.lower()}
         if action == "submit":
-            lvl = 3 if int(rules.get("require_recommendation", 1)) else 4
+            lvl = 3 if int(rules.get("require_recommendation", 1)) and sets.get("status") != "Recommended" else 4
             self.notify("queue", f"{'Recommendation' if lvl == 3 else 'Approval'} needed: {who}",
                         f"{ext['ref_no']} · extension {period} · submitted by {self.user}", min_level=lvl, **common)
         elif action == "recommend":
@@ -1194,7 +1235,15 @@ class Database:
 
     def next_letter_no(self, prefix: str) -> str:
         refs = [r[0] for r in self.conn.execute("SELECT letter_no FROM letters WHERE letter_no LIKE ?", (prefix + "/%",))]
+        refs += self._deleted_letter_nos()          # a deleted letter may have been sent: its number is not reused
         return logic.next_ref(prefix, refs, date.today().year)
+
+    def _deleted_letter_nos(self) -> list[str]:
+        try:
+            v = json.loads(self.get_meta("deleted_letter_nos") or "[]")
+        except ValueError:
+            return []
+        return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
 
     def add_letter(self, data: dict, file_path: str | None = None, commit=True) -> int:
         self.require("ext_letter")
@@ -1214,6 +1263,46 @@ class Database:
         if commit:
             self.conn.commit()
         return lid
+
+    def get_letter(self, lid) -> dict | None:
+        return self._one("SELECT * FROM letters WHERE id=?", (lid,))
+
+    def can_delete_letter(self, letter: dict | None) -> bool:
+        """The officer who issued a letter may delete it; an AGM or the administrator may delete any letter."""
+        if not letter:
+            return False
+        if logic.can(self.level, "letter_delete"):
+            return True
+        return logic.can(self.level, "ext_letter") and (letter.get("created_by") or "").lower() == self.user.lower()
+
+    def delete_letter(self, lid, reason: str = ""):
+        """Removes an issued letter from the register. Its saved copy leaves the staff member's documents (the file is
+        moved to the '_removed' folder, not erased). If the letter closed an extension request, the request goes back
+        to 'Approved' so that a corrected letter can be issued."""
+        r = self.get_letter(lid)
+        if not r:
+            return
+        if not self.can_delete_letter(r):
+            raise AccessError("Only the officer who issued this letter, an AGM or the administrator can delete it.")
+        detail = f"{r.get('letter_type') or 'Letter'}: {r.get('letter_no') or ''}" + (f"\n{reason}" if reason else "")
+        with self.conn:
+            self.conn.execute("DELETE FROM letters WHERE id=?", (lid,))
+            doc = self._one("SELECT * FROM documents WHERE id=?", (r["document_id"],)) if r.get("document_id") else None
+            if doc:
+                self.conn.execute("DELETE FROM documents WHERE id=?", (doc["id"],))
+            ext = self.get_extension(r["extension_id"]) if r.get("extension_id") else None
+            if ext and ext["status"] == "Letter issued" and (ext.get("letter_no") or "") == (r.get("letter_no") or ""):
+                self.conn.execute("UPDATE extensions SET status='Approved', letter_no=NULL, letter_date=NULL, "
+                                  "updated_at=?, updated_by=? WHERE id=?", (_now(), self.user, ext["id"]))
+                self.conn.execute("UPDATE contracts SET letter_no=NULL, letter_date=NULL WHERE extension_id=? AND "
+                                  "letter_no=?", (ext["id"], r.get("letter_no")))
+                self._ext_log(ext["id"], "Letter deleted", "Letter issued", "Approved", detail)
+            self.audit("Letter deleted", "employee", r.get("employee_id"), detail, commit=False)
+            if r.get("letter_no"):
+                self.set_meta("deleted_letter_nos", json.dumps((self._deleted_letter_nos() + [r["letter_no"]])[-2000:],
+                                                               ensure_ascii=False), commit=False)
+        if doc:                     # only once the deletion is saved: a failed one leaves the file where it was
+            self._park_file(doc)
 
     # ------------------------------------------------------------------ counts
     def counts(self) -> dict:

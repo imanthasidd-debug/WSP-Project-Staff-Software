@@ -1,8 +1,8 @@
 """Shows which boxes in a window still have to be filled in, the same way in every window.
 
 * A required box that is empty is amber, and so is its label.
-* A box the program filled in for the officer to check (Sinhala written from the English record, amounts
-  worked out for a letter) is light blue until the officer changes it.
+* A box the program filled in for the officer to check (a value typed earlier for other staff or in an earlier
+  letter, amounts worked out for a letter) is light blue until the officer changes it.
 * A strip above the buttons says what is still to fill in and what to check; each name in it is a link that
   scrolls to the box (switching tab if needed) and puts the cursor in it.
 

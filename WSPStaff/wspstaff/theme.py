@@ -11,7 +11,7 @@ APP_ID = "NWSDB.WSPStaff.1"           # Windows AppUserModelID – must match in
 APP_TAGLINE = "Project staff, contract extensions and approvals"
 ORG_NAME = "National Water Supply & Drainage Board"
 ORG_SHORT = "NWSDB"
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 # shown in Data & Settings → About only
 CREDITS = ("Developed by Eng. Imantha Dilshan as advised by the Deputy General Manager (DC), "
            "Eng. Lasantha Rupasinghe.")

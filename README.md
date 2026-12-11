@@ -6,17 +6,19 @@ the contract staff of water supply projects:
 - **Staff register.** One record per staff member: contract history, documents, the letters issued, and a full
   change history. It is imported from the Excel staff list and can be updated by importing again.
 - **Contract extensions.** Prepare → submit → recommend → approve → issue the letter. The steps are done by
-  officers of the right authority level, and nobody approves their own request. Each request is checked against
-  the age limit, the project closing date, Cabinet decisions and the approved cadre.
+  officers of the right authority level, and nobody approves their own request. The Project Director's request is
+  typed in with their letter No. and date, and the scanned letter is saved in the staff member's file. Each request
+  is checked against the age limit, the project closing date, Cabinet decisions and the approved cadre.
 - **Cabinet decisions and MSD / DMS circulars.** Each is kept with its scanned document and the projects it applies
   to. The approved cadre is compared with the staff actually in post.
 - **Circular texts.** The full text of MSD Circular 02/2026 (project staff) and Public Administration Circular
   10/2025 (2025 salary revision, salary codes and scales) is built in. Search it, filter it by topic, read any
   section, or open the scanned original.
-- **Letters.** The office's contract extension letter, certificate of service, end of service letter and
-  release letter are built in, in Sinhala or English as the office issues them, on the WSP / NWSDB letter head.
-  Appointment, foreign travel and other letters use formats the office uploads. Every letter can be previewed or
-  saved as a PDF. Letters are numbered and kept in a register.
+- **Letters.** The office's appointment letter, contract extension letter, certificate of service, end of service
+  letter, release letter and gratuity particulars form are built in, worded exactly as the office's own letters, in
+  Sinhala or English as the office issues them, on the WSP / NWSDB letter head. The program does not translate:
+  Sinhala names and designations are typed by the office. Every letter can be previewed or saved as a PDF. Letters
+  are numbered and kept in a register; a letter issued by mistake can be deleted.
 - **New appointments.** Entered with the first contract period, then the appointment letter.
 - **Notifications.** Requests waiting for you, contracts expiring, the age limit, projects closing, and new
   Cabinet decisions or circulars.

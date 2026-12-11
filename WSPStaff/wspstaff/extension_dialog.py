@@ -2,19 +2,23 @@
 
 Draft → Submitted → Recommended → Approved → Letter issued, with Return / Not recommend / Reject /
 Cancel. Each button appears only for an officer whose authority level allows it, and the officer
-who prepared or recommended a request cannot approve it (separation of duties)."""
+who prepared or recommended a request cannot approve it (separation of duties).
+
+Most requests come from the Project Director by letter: the request is typed in, and the scanned letter
+is saved in the staff member's documents. A Project Director who submits a request recommends it too."""
 from __future__ import annotations
 
 from datetime import date, timedelta
 
 from PySide6.QtCore import QItemSelectionModel, Qt
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox,
                                QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
 from . import logic, theme
 from .db import AccessError, ConflictError
-from .dialogs import (AppDialog, DocumentsPanel, FormGrid, TextPromptDialog, ask, combo, error, info, set_combo)
+from .dialogs import (AppDialog, DocumentsPanel, FormGrid, TextPromptDialog, ask, combo, error, info, open_file,
+                      set_combo)
 from .widgets import Banner, DataTable, DateField
 
 ICON_OK, ICON_WARN, ICON_ERR = "✔", "⚠", "✖"
@@ -35,6 +39,24 @@ def justification_choices(db) -> list:
         "SELECT justification FROM extensions WHERE justification IS NOT NULL AND justification<>'' "
         "GROUP BY justification ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 20")]
     return JUSTIFICATIONS + [j for j in past if j not in JUSTIFICATIONS]
+
+
+def request_from_choices(main, project_id) -> list[str]:
+    """Who usually asks for an extension: the Project Director of the staff member's project, then the senders
+    typed in earlier requests."""
+    p = main.projects.get(project_id) or {}
+    proj = p.get("short_name") or p.get("name") or ""
+    out = []
+    if proj:
+        out.append(f"Project Director, {proj}")
+        if (p.get("director") or "").strip():
+            out.append(f"{p['director'].strip()}, Project Director, {proj}")
+    out.append("Project Director")
+    for r in main.db.conn.execute("SELECT DISTINCT request_from FROM extensions WHERE request_from IS NOT NULL "
+                                  "ORDER BY request_from"):
+        if r[0] and r[0] not in out:
+            out.append(r[0])
+    return out
 
 
 def _cabinet_options(main, project_id):
@@ -94,6 +116,34 @@ class ExtensionDialog(AppDialog):
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 10, 0)
         g = FormGrid(2)
+        g.section("Request")
+        self.f_req_from = g.add("Requested by", combo(request_from_choices(main, self.emp.get("project_id")),
+                                                      editable=True), span=2,
+                                tip="Who asked for the extension – usually the Project Director, by letter")
+        self.f_req_ref = g.add("Their letter No.", QLineEdit())
+        self.f_req_date = g.add("Letter date", DateField())
+        self.f_req_text = QPlainTextEdit()
+        self.f_req_text.setPlaceholderText("Type the request as it is in the letter")
+        self.f_req_text.setMinimumHeight(70)
+        self.f_req_text.setMaximumHeight(120)
+        g.add("Request", self.f_req_text, span=2)
+        rq = QHBoxLayout()
+        rq.setContentsMargins(0, 0, 0, 0)
+        self.req_doc_lbl = QLabel()
+        self.req_doc_lbl.setObjectName("Muted")
+        self.req_doc_lbl.setWordWrap(True)
+        rq.addWidget(self.req_doc_lbl, 1)
+        self.b_req_view = QPushButton("Open")
+        self.b_req_view.clicked.connect(self._view_request_letter)
+        self.b_req_attach = QPushButton("Attach scanned letter…")
+        self.b_req_attach.setToolTip("The scanned letter is saved in the staff member's documents (Documents tab of "
+                                     "the staff record) and linked to this request")
+        self.b_req_attach.clicked.connect(self._attach_request_letter)
+        rq.addWidget(self.b_req_view)
+        rq.addWidget(self.b_req_attach)
+        rqw = QWidget()
+        rqw.setLayout(rq)
+        g.add("Scanned letter", rqw, span=2)
         g.section("Extension period")
         self.f_start = g.add("From *", DateField())
         self.f_end = g.add("To *", DateField())
@@ -250,6 +300,14 @@ class ExtensionDialog(AppDialog):
             set_combo(self.f_cab, _default_cabinet(self.main, pid))
             self.f_batch.clear()
             self.f_just.setPlainText("")
+            # a Project Director entering their own request: suggested (light blue) – otherwise chosen or typed
+            own = logic.submit_recommends(self.db.level, self.main.rules)
+            choices = request_from_choices(self.main, pid)
+            set_combo(self.f_req_from, choices[0] if own and choices else None)
+            self.guide.set_check(self.f_req_from, own and bool(choices))
+            self.f_req_ref.clear()
+            self.f_req_date.set_value(None)
+            self.f_req_text.setPlainText("")
         else:
             self.f_start.set_value(x.get("start_date"))
             self.f_end.set_value(x.get("end_date"))
@@ -259,6 +317,11 @@ class ExtensionDialog(AppDialog):
             set_combo(self.f_cab, x.get("cabinet_id"))
             self.f_batch.setText(x.get("batch_ref") or "")
             self.f_just.setPlainText(x.get("justification") or "")
+            set_combo(self.f_req_from, x.get("request_from"))
+            self.guide.set_check(self.f_req_from, False)
+            self.f_req_ref.setText(x.get("request_ref") or "")
+            self.f_req_date.set_value(x.get("request_date"))
+            self.f_req_text.setPlainText(x.get("request_text") or "")
             if x.get("approved_end") and x["approved_end"] != x.get("end_date"):
                 self.period_lbl.setText(f"Approved until {logic.fmt_date(x['approved_end'])} "
                                         f"(requested {logic.fmt_date(x['end_date'])}).")
@@ -275,6 +338,17 @@ class ExtensionDialog(AppDialog):
         for w in (self.f_perf, self.f_cab):
             w.setEnabled(not ro)
         self.f_circ.setEnabled(not ro)
+        self.f_req_from.setEnabled(not ro)
+        self.f_req_ref.setReadOnly(ro)
+        self.f_req_date.set_read_only(ro)
+        self.f_req_text.setReadOnly(ro)
+        doc = self.db.request_letter(x) if x else None
+        self.req_doc_lbl.setText(f"{doc['filename']} – in the staff member's documents" if doc else
+                                 "No scanned letter attached yet")
+        self.b_req_view.setVisible(bool(doc))
+        self.b_req_attach.setText("Replace scanned letter…" if doc else "Attach scanned letter…")
+        self.b_req_attach.setVisible(self.main.can("ext_create") and self.main.can("documents")
+                                     and (x or {}).get("status", "Draft") in logic.EXT_OPEN)
         self.quick_w.setVisible(not ro)
         self.quick_lbl.setVisible(not ro)
 
@@ -303,6 +377,8 @@ class ExtensionDialog(AppDialog):
         self.b_save.setText("Save draft")
         if "submit" in allowed and not int(self.main.rules.get("require_recommendation", 1)):
             self.action_btns["submit"].setText("Submit for approval")
+        elif "submit" in allowed and logic.submit_recommends(self.db.level, self.main.rules):
+            self.action_btns["submit"].setText("Submit with my recommendation")
 
     def _collect(self) -> dict:
         circ = []
@@ -313,7 +389,10 @@ class ExtensionDialog(AppDialog):
         return {"start_date": self.f_start.value(), "end_date": self.f_end.value(),
                 "salary": logic.to_num(self.f_salary.text()), "salary_scale": self.f_scale.currentText().strip() or None,
                 "performance": self.f_perf.currentData(), "cabinet_id": self.f_cab.currentData(),
-                "circular_ids": ",".join(circ) or None, "justification": self.f_just.toPlainText().strip() or None}
+                "circular_ids": ",".join(circ) or None, "justification": self.f_just.toPlainText().strip() or None,
+                "request_from": self.f_req_from.currentText().strip() or None,
+                "request_ref": self.f_req_ref.text().strip() or None, "request_date": self.f_req_date.value(),
+                "request_text": self.f_req_text.toPlainText().strip() or None}
 
     def _dirty(self):
         return self.editable and self._collect() != self._original
@@ -425,7 +504,11 @@ class ExtensionDialog(AppDialog):
             approved_end = layout.add("Approve until", DateField())
             approved_end.set_value(self.ext.get("end_date"))
         prompt = {
-            "submit": f"Submit <b>{self.ext.get('ref_no')}</b> for {'recommendation' if int(self.main.rules.get('require_recommendation', 1)) else 'approval'}?",
+            "submit": (f"Submit <b>{self.ext.get('ref_no')}</b> with your recommendation? It goes to the approving "
+                       "officer (another officer must approve it)."
+                       if logic.submit_recommends(self.db.level, self.main.rules) else
+                       f"Submit <b>{self.ext.get('ref_no')}</b> for "
+                       f"{'recommendation' if int(self.main.rules.get('require_recommendation', 1)) else 'approval'}?"),
             "recommend": "Recommend this extension for approval?",
             "not_recommend": "Why is the extension not recommended?",
             "return_rec": "What must be corrected? The request goes back to the officer who prepared it.",
@@ -453,13 +536,40 @@ class ExtensionDialog(AppDialog):
         except Exception as e:  # noqa: BLE001
             error(self, "Not done", e)
             return
-        self.main.toast(f"{self.ext['ref_no']}: {logic.ACTION_PAST[key].lower()}")
+        done = "submitted and recommended" if key == "submit" and self.ext.get("status") == "Recommended" else \
+            logic.ACTION_PAST[key].lower()
+        self.main.toast(f"{self.ext['ref_no']}: {done}")
         self._reload()
         if key == "approve" and self.main.can("ext_letter") and ask(
                 self, "Approved", f"The contract of {self.emp.get('name')} is now extended until "
                 f"<b>{logic.fmt_date(self.ext.get('approved_end'))}</b>.<br><br>Prepare the extension letter now?",
                 yes="Prepare letter", kind="success"):
             self._letter_from_format()
+
+    def _attach_request_letter(self):
+        if self.editable and (not self.ext_id or self._dirty()) and not self._save():
+            return
+        if not self.ext_id:
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Scanned request letter", "",
+                                              "Scanned letters (*.pdf *.jpg *.jpeg *.png *.tif *.tiff);;All files (*)")
+        if not path:
+            return
+        try:
+            self.db.attach_request_letter(self.ext_id, path)
+        except Exception as e:  # noqa: BLE001
+            error(self, "The letter was not attached", e)
+            return
+        self.main.toast(f"Request letter saved to {self.emp.get('name')}'s documents")
+        self._reload()
+
+    def _view_request_letter(self):
+        doc = self.db.request_letter(self.ext)
+        if doc:
+            open_file(self, doc["path"])
+        else:
+            info(self, "Request letter", "The scanned letter is no longer in the staff member's documents.",
+                 kind="warning")
 
     def _letter(self):
         m = QMenu(self)
@@ -646,8 +756,12 @@ class BulkExtensionDialog(AppDialog):
         rows = [r for r in rows if r not in bad]
         if not rows:
             return
-        if submit and not ask(self, "Submit", f"Prepare and submit <b>{len(rows)}</b> extension request(s)? Warnings are "
-                              "recorded with each request for the recommending and approving officers.", yes="Submit"):
+        recommends = submit and logic.submit_recommends(self.db.level, self.main.rules)
+        if submit and not ask(self, "Submit", f"Prepare and submit <b>{len(rows)}</b> extension request(s)"
+                              + (" with your recommendation? They go to the approving officer. Warnings are recorded "
+                                 "with each request for the approving officer." if recommends else
+                                 "? Warnings are recorded with each request for the recommending and approving "
+                                 "officers."), yes="Submit"):
             return
         batch = self.db.new_batch_ref() if len(rows) > 1 else None
         made, failed = [], []
@@ -666,7 +780,8 @@ class BulkExtensionDialog(AppDialog):
                 self.db.conn.rollback()
                 failed.append(f"{r['name']}: {e}")
         self.main.reload()
-        msg = f"<b>{len(made)}</b> request(s) prepared" + (" and submitted" if submit else " as drafts") + \
+        msg = f"<b>{len(made)}</b> request(s) prepared" + (" as drafts" if not submit else " and submitted"
+                                                           + (" with your recommendation" if recommends else "")) + \
               (f" under batch <b>{batch}</b>" if batch and made else "") + "."
         if failed:
             info(self, "Extensions", msg + "<br><br>Not prepared:<br>" + "<br>".join(failed), kind="warning")
@@ -674,4 +789,4 @@ class BulkExtensionDialog(AppDialog):
             self.main.toast(msg.replace("<b>", "").replace("</b>", ""))
         self.accept()
         if made:
-            self.main.drill_extensions("mine" if not submit else ("status", "Submitted"))
+            self.main.drill_extensions("mine" if not submit else ("status", "Recommended" if recommends else "Submitted"))
