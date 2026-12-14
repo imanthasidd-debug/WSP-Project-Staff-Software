@@ -14,7 +14,8 @@ Each user signs in with their own name and password. What they can do depends on
 The program opens on **My work**: the requests waiting for you, the letters to issue, the contracts ending with no
 extension started, the records to complete and what is coming up, each with the buttons to finish it. Most boxes
 are drop-down lists or are filled in by the program, so little has to be typed. The program does **not** translate
-into Sinhala: Sinhala names, designations and places are typed by the office once and then used in every letter.
+into Sinhala: Sinhala names, designations and places are typed by the office once (or filled from a checked list
+of names) and then used in every letter.
 
 Every window fits the screen, also on a small laptop: a window taller than the screen scrolls, and its buttons
 stay in view. The program has a "liquid glass" look – frosted panels over a soft coloured background – in light
@@ -98,6 +99,18 @@ should read `RESULT: PASSED`.
      of its own, so correcting one does not change the others.
    - The project names in Sinhala are typed in the project's record; the region, the office and the like are typed
      in the letter and offered again for the next letter.
+7. Or fill the Sinhala names from a list. Go to **Data & Settings → Import from Excel → Sinhala names and
+   designations…** and click **Fill from a list…**. Choose an Excel file with the columns **Emp. No.**, **Name**
+   and **Name in Sinhala** (and, if you like, **Designation** and **Designation in Sinhala**).
+   - Staff are matched by their Emp. No. (by their English name when the list has no numbers).
+   - Only empty Sinhala names and designations are filled. A Sinhala name already in the program is never
+     replaced.
+   - What the list filled is shown **light blue**, to check. Double-click a name to correct it, then click
+     **Save all**. Nothing is saved until then.
+   - A name can also be corrected later, at any time, in the staff member's record or in this window (tick
+     **Show every active staff member**), and a letter's text can be corrected in the letter before it is sent.
+   - The staff list import also reads a **Name in Sinhala** column, if there is one. It only fills staff who have
+     no Sinhala name yet.
 
 `samples/Sample staff list.xlsx` is a made-up list with the same columns as the real one. You can use it to try
 the program.

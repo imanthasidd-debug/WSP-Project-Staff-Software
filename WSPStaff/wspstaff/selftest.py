@@ -101,6 +101,40 @@ def run_selftest(report: str | None = None) -> int:
         res = importer.apply(state["db"], plan)
         assert res["new"] == 2, res
 
+    def sinhala_names():
+        # Sinhala names from a prepared list: only empty ones are filled, shown to check, then saved (no translation)
+        import openpyxl
+        from PySide6.QtWidgets import QWidget
+
+        from . import importer, sinhala_dialog
+        db = state["db"]
+        p = os.path.join(tmp, "sinhala names.xlsx")
+        wb = openpyxl.Workbook()
+        for r in (["Emp. No.", "Name", "Name in Sinhala"], [9900001, "A TEST", "ඒ. ටෙස්ට්"],
+                  [9900002, "B. TEST", "බී. ටෙස්ට්"]):
+            wb.active.append(r)
+        wb.save(p)
+        b = db.find_employee(emp_no="9900002")
+        db.save_employee({"id": b["id"], "name_si": "බී. ටෙස්ට් (typed)"})
+
+        class Main(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.db = db
+
+            def in_scope(self, _pid): return True
+            def reload(self): pass
+            def toast(self, *_a, **_k): pass
+
+        main = Main()
+        d = sinhala_dialog.SinhalaFillDialog(main)
+        res = d.fill(importer.sinhala_list(p))
+        assert res["filled"] == 1 and res["have"] == 1, res
+        d._save()
+        main.deleteLater()
+        assert db.find_employee(emp_no="9900001")["name_si"] == "ඒ. ටෙස්ට්"
+        assert db.find_employee(emp_no="9900002")["name_si"] == "බී. ටෙස්ට් (typed)", "a typed name was replaced"
+
     def workflow():
         db = state["db"]
         eid = db.find_employee(emp_no="9900001")["id"]
@@ -258,7 +292,7 @@ def run_selftest(report: str | None = None) -> int:
         db.delete_draft("letter", "selftest")
 
     for name, fn in (("database and users", db_and_users), ("Excel import", import_list),
-                     ("extension workflow", workflow), ("letter formats (Word)", letter_formats),
+                     ("Sinhala names from a list", sinhala_names), ("extension workflow", workflow), ("letter formats (Word)", letter_formats),
                      ("letters as PDF", letters_as_pdf), ("mouse wheel over fields", wheel_guard),
                      ("circular texts", circular_texts),
                      ("Excel reports", excel_reports), ("backups and drafts", backups),

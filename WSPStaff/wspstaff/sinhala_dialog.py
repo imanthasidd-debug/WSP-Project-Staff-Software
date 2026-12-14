@@ -3,15 +3,25 @@
 The program does not translate. Designations are listed once each (the Sinhala typed applies to everyone in the row,
 and one already typed for other staff with the designation is shown, light blue, to check); names are listed per
 staff member and left empty for the officer to type. With "show all", each different Sinhala saved for a designation
-is a row of its own, so correcting one does not change the others."""
+is a row of its own, so correcting one does not change the others.
+
+"Fill from a list…" reads a prepared Excel list (Emp. No., Name and Name in Sinhala; optionally Designation and
+Designation in Sinhala): it fills only empty boxes, light blue, for the officer to check and correct before saving.
+A Sinhala name already in the program is never replaced from a list."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QCheckBox, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QTabWidget
+import html
+import os
 
-from . import theme
-from .dialogs import AppDialog, ask, error
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHeaderView, QLabel, QTableWidget, QTableWidgetItem,
+                               QTabWidget)
+
+from . import importer, logic, theme
+from .dialogs import AppDialog, ask, error, info
+
+LIST_TIP = "From the list – check it; double-click to correct"
 
 
 def _table(headers, widths):
@@ -58,9 +68,9 @@ class SinhalaFillDialog(AppDialog):
                   and main.in_scope(e.get("project_id"))]
         emps = active if show_all else [e for e in active if not e.get("name_si") or not e.get("designation_si")]
         self.rows = emps
-        note = QLabel("Double-click a box to type in it. <b>Amber</b> boxes are empty. <b>Light blue</b> designations "
-                      "were typed earlier for other staff with the same designation – check them. The program does "
-                      "not translate: type each name as it should appear in the letters.")
+        note = QLabel("Double-click a box to type in it or correct it. <b>Amber</b> boxes are empty. <b>Light blue</b> "
+                      "boxes were filled from a list (<b>Fill from a list…</b>), or typed earlier for other staff with "
+                      "the same designation – check them. The program does not translate: each name is as typed.")
         note.setObjectName("Muted")
         note.setWordWrap(True)
         self.body.addWidget(note)
@@ -107,7 +117,9 @@ class SinhalaFillDialog(AppDialog):
 
         for t, col in ((self.t_des, 2), (self.t_name, 3)):
             t.itemChanged.connect(lambda it, col=col: self._typed(it, col))
+        self.tabs = tabs
         self.watch_unsaved()                    # ask before closing with changes not saved
+        self.add_button("Fill from a list…", "import", slot=self._fill_from_list, left=True)
         self.add_button("Cancel", slot=self.reject)
         self.add_button("Save all", "save", kind="primary", slot=self._save, default=True)
 
@@ -123,6 +135,99 @@ class SinhalaFillDialog(AppDialog):
         self.mark_saved()                       # already asked: close without asking again
         self.reject()
         SinhalaFillDialog(self.main, show_all=on).exec()
+
+    # ------------------------------------------------------------------ prepared list
+    def _fill_from_list(self, path=None):
+        """Fills the empty boxes from a prepared Excel list, light blue to check. Nothing is saved until Save all."""
+        if not path:
+            path, _ = QFileDialog.getOpenFileName(self, "List of Sinhala names", os.path.expanduser("~"),
+                                                  "Excel (*.xlsx *.xlsm)")
+        if not path:
+            return None
+        try:
+            lst = importer.sinhala_list(path)
+        except Exception as e:  # noqa: BLE001
+            error(self, "List not read", e)
+            return None
+        res = self.fill(lst)
+        lines = [f"<b>{res['filled']}</b> name(s) and <b>{res['des_filled']}</b> designation(s) filled in, "
+                 "light blue. Check each one and correct any by double-clicking it, then press <b>Save all</b>."]
+        if res["same"]:
+            lines.append(f"{res['same']} were already the same.")
+        if res["kept"]:
+            lines.append(f"{res['kept']} staff member(s) already have a different Sinhala name in the program – it "
+                         "was kept (correct it in the box if the list is right).")
+        if res["have"]:
+            lines.append(f"{res['have']} staff member(s) in the list already have a Sinhala name and are not shown "
+                         "here (tick <b>Show every active staff member</b> to see them).")
+        if res["not_found"]:
+            shown = ", ".join(html.escape(x) for x in res["not_found"][:8])
+            more = f" and {len(res['not_found']) - 8} more" if len(res["not_found"]) > 8 else ""
+            lines.append(f"{len(res['not_found'])} line(s) of the list match no active staff member here: {shown}{more}.")
+        if res["skipped"]:
+            lines.append(f"{len(res['skipped'])} cell(s) were not in Sinhala letters and were left out.")
+        info(self, "Filled from the list", "<br><br>".join(lines), kind="success" if res["filled"] else "info")
+        if res["filled"]:
+            self.tabs.setCurrentWidget(self.t_name)
+        elif res["des_filled"]:
+            self.tabs.setCurrentWidget(self.t_des)
+        return res
+
+    def fill(self, lst: dict) -> dict:
+        res = {"filled": 0, "des_filled": 0, "same": 0, "kept": 0, "have": 0, "not_found": [],
+               "skipped": lst.get("skipped") or []}
+        by_no, by_name = {}, {}
+        for x in lst["names"]:
+            if x.get("emp_no"):
+                by_no.setdefault(x["emp_no"], x)
+            elif x.get("name"):
+                by_name.setdefault(x["name"].upper(), x)
+        used = set()
+        self.t_name.blockSignals(True)
+        try:
+            for r, e in enumerate(self.name_rows):
+                x = by_no.get(logic.clean_emp_no(e.get("emp_no")) or "") or by_name.get((e.get("name") or "").upper())
+                if not x:
+                    continue
+                used.add(id(x))
+                it = self.t_name.item(r, 3)
+                cur = it.text().strip()
+                if not cur:
+                    it.setText(x["name_si"])
+                    it.setBackground(QColor(theme.BANNER_INFO_BG))
+                    it.setToolTip(LIST_TIP)
+                    res["filled"] += 1
+                elif cur == x["name_si"]:
+                    res["same"] += 1
+                else:
+                    res["kept"] += 1
+        finally:
+            self.t_name.blockSignals(False)
+        self.t_des.blockSignals(True)
+        try:
+            for r, (d, _si) in enumerate(self.des_keys):
+                v = lst["designations"].get(d.lower())
+                it = self.t_des.item(r, 2)
+                if v and not it.text().strip():
+                    it.setText(v)
+                    it.setBackground(QColor(theme.BANNER_INFO_BG))
+                    it.setToolTip(LIST_TIP)
+                    res["des_filled"] += 1
+        finally:
+            self.t_des.blockSignals(False)
+        # the lines of the list not used here: staff who already have a Sinhala name, or numbers not found
+        known = {logic.clean_emp_no(e.get("emp_no")): e for e in self.db.list_employees() if e.get("emp_no")}
+        for x in lst["names"]:
+            if id(x) in used:
+                continue
+            e = known.get(x.get("emp_no") or "")
+            if e and e.get("name_si") and not self.show_all:
+                res["have"] += 1
+            else:
+                res["not_found"].append(x.get("emp_no") or x.get("name") or f"row {x.get('row')}")
+        if res["filled"] or res["des_filled"]:
+            self._changed = True
+        return res
 
     def _typed(self, it, col):
         """A box typed in is no longer amber (or light blue)."""

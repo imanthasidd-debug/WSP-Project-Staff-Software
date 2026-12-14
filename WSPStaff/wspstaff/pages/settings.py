@@ -72,11 +72,17 @@ class SettingsPage(Page):
         lay.addWidget(c)
 
         c = Card("Import", "Add or update staff from an Excel staff list (EmployeeDetails layout or similar headings). "
-                 "You see a preview before anything changes.")
+                 "You see a preview before anything changes. A 'Name in Sinhala' column fills Sinhala names that are "
+                 "still empty; one already in the program is kept.")
         row = QHBoxLayout()
         self.b_import = icon_button("Import Excel staff list…", "import", primary=True)
         self.b_import.clicked.connect(lambda: self.main.import_excel())
         row.addWidget(self.b_import)
+        self.b_si = icon_button("Sinhala names and designations…", "edit")
+        self.b_si.setToolTip("Type or correct the Sinhala names and designations used in the letters, or fill them "
+                             "from a prepared list (the program does not translate)")
+        self.b_si.clicked.connect(self._sinhala_list)
+        row.addWidget(self.b_si)
         row.addStretch(1)
         c.lay.addLayout(row)
         self.import_card = c
@@ -151,6 +157,10 @@ class SettingsPage(Page):
         lay.addWidget(c)
         lay.addStretch(1)
         self.tabs.addTab(outer, "Data && backups")
+
+    def _sinhala_list(self):
+        from ..sinhala_dialog import open_list
+        open_list(self.main)
 
     def _open_db(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open database", self.main.db.folder, "WSP Staff database (*.db)")
@@ -553,7 +563,9 @@ class SettingsPage(Page):
                             f"{cnt['circulars']} circulars · {cnt['documents']} documents · {cnt['letters']} letters")
         for b in (self.b_db_move, self.b_db_new, self.b_restore):
             b.setVisible(admin)
-        self.import_card.setVisible(m.can("import"))
+        self.import_card.setVisible(m.can("import") or m.can("edit_staff"))
+        self.b_import.setVisible(m.can("import"))
+        self.b_si.setVisible(m.can("edit_staff"))
         self.update_card.setVisible(admin)
         self.upd_folder.setText(db.get_meta("update_folder") or "")
         self.show_backups()

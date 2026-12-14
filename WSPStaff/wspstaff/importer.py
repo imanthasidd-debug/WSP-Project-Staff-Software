@@ -36,6 +36,11 @@ ALIASES = {
                      "contractvaliduntil", "contractenddate", "contractexpirydate", "validuntil"],
     "mobile": ["mobile", "mobileno", "phone", "telephone", "contactno"],
     "email": ["email", "e-mail", "emailaddress"],
+    # Sinhala as written in the letters (typed by the office: the program does not translate)
+    "name_si": ["nameinsinhala", "sinhalaname", "namesinhala", "namesi", "sinhalanamewithinitials",
+                "namewithinitialsinsinhala", "nameinsinhalawithinitials", "සිංහලනම", "නමසිංහලෙන්", "සිංහලෙන්නම"],
+    "designation_si": ["designationinsinhala", "sinhaladesignation", "designationsinhala", "designationsi",
+                       "තනතුරසිංහලෙන්", "සිංහලතනතුර", "සිංහලෙන්තනතුර"],
 }
 LABELS = {
     "emp_no": "Employee No.", "title": "Title", "name": "Name", "full_name": "Full name", "designation": "Designation",
@@ -44,11 +49,29 @@ LABELS = {
     "work_place": "Current work place", "pmu_om": "PMU / O&M", "appointment_basis": "Appointment basis",
     "salary": "Salary at recruitment", "salary_scale": "Salary scale", "appointment_date": "Appointment date",
     "duty_report_date": "Duty report date", "contract_end": "Contract valid until (expected project closing)",
-    "mobile": "Mobile", "email": "E-mail",
+    "mobile": "Mobile", "email": "E-mail", "name_si": "Name in Sinhala", "designation_si": "Designation in Sinhala",
 }
 EMP_KEYS = ["emp_no", "title", "name", "full_name", "designation", "nic", "dob", "gender", "work_place", "pmu_om",
             "personal_file_no", "appointment_basis", "salary", "salary_scale", "appointment_date",
-            "duty_report_date", "contract_end", "mobile", "email"]
+            "duty_report_date", "contract_end", "mobile", "email", "name_si", "designation_si"]
+# a Sinhala name or designation from a sheet fills an empty one only: one already in the program (perhaps corrected
+# there) is kept
+SI_KEYS = ("name_si", "designation_si")
+
+
+def has_sinhala(v) -> bool:
+    return any("\u0d80" <= ch <= "\u0dff" for ch in str(v or ""))
+
+
+def sinhala_text(v, label, fixes) -> str | None:
+    """The Sinhala in a cell, tidied; None (with a note) when the cell holds no Sinhala letters."""
+    t = logic.clean_text(v)
+    if not t:
+        return None
+    if not has_sinhala(t):
+        fixes.append(f"{label}: '{t}' is not in Sinhala letters – left empty")
+        return None
+    return t
 
 
 def _norm(h) -> str:
@@ -176,6 +199,8 @@ def clean_row(raw: dict, today: date) -> tuple[dict, list[str]]:
     sheetfix.check_dates(rec, fixes)
     rec["mobile"] = sheetfix.phone(raw.get("mobile"))
     rec["email"] = sheetfix.email(raw.get("email"))
+    rec["name_si"] = sinhala_text(raw.get("name_si"), LABELS["name_si"], fixes)
+    rec["designation_si"] = sinhala_text(raw.get("designation_si"), LABELS["designation_si"], fixes)
     cc = raw.get("cost_centre")
     rec["_cc"] = logic.clean_emp_no(cc)
     rec["_cc_name"] = sheetfix.tidy_place(raw.get("cost_centre_name"))
@@ -254,6 +279,8 @@ def analyse(db, wb: dict, today: date | None = None) -> dict:
                 v = rec.get(k)
                 if v in (None, ""):
                     continue                      # an empty cell never wipes existing data
+                if k in SI_KEYS and match.get(k):
+                    continue                      # the Sinhala already in the program is kept
                 old = match.get(k)
                 if isinstance(v, float) and isinstance(old, (int, float)) and abs(v - old) < 1e-9:
                     continue
@@ -359,6 +386,31 @@ def _same(old, new, key) -> bool:
     if key in _TEXT_KEYS:
         return isinstance(old, str) and old == str(new)
     return str(old) == str(new)
+
+
+def sinhala_list(path: str) -> dict:
+    """A list of Sinhala names (and designations) prepared for the staff, to fill the Sinhala details window.
+    Needs a Name column, and an Emp. No. column to find each staff member, and a 'Name in Sinhala' (and/or
+    'Designation in Sinhala') column. Returns {names: [{emp_no, name, name_si, row}], designations: {english: si},
+    skipped: [notes]}."""
+    wb = read_workbook(path)
+    m = wb["mapping"]
+    if "name_si" not in m and "designation_si" not in m:
+        raise ValueError("No Sinhala column found. The list needs a column headed 'Name in Sinhala' (or "
+                         "'Designation in Sinhala').")
+    names, des, skipped = [], {}, []
+    for raw in wb["rows"]:
+        notes = []
+        si = sinhala_text(raw.get("name_si"), f"row {raw['_row']}", notes)
+        if si:
+            names.append({"emp_no": logic.clean_emp_no(raw.get("emp_no")), "name": logic.clean_text(raw.get("name")),
+                          "name_si": si, "row": raw["_row"]})
+        d, dsi = logic.clean_designation(raw.get("designation")), sinhala_text(raw.get("designation_si"),
+                                                                                f"row {raw['_row']}", notes)
+        if d and dsi:
+            des.setdefault(d.lower(), dsi)
+        skipped += notes
+    return {"path": path, "sheet": wb["sheet"], "names": names, "designations": des, "skipped": skipped}
 
 
 def save_corrected(plan: dict, out_path: str) -> str:
