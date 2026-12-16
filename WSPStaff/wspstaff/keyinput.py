@@ -22,9 +22,9 @@ import sys
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QCompleter
 
-WM_NULL, WM_KEYDOWN, WM_KEYUP = 0x0000, 0x0100, 0x0101
+WM_NULL, WM_KEYDOWN, WM_KEYUP, WM_CHAR = 0x0000, 0x0100, 0x0101, 0x0102
 VK_PACKET = 0xE7
-PM_REMOVE = 0x0001
+PM_NOREMOVE, PM_REMOVE = 0x0000, 0x0001
 WH_GETMESSAGE = 3
 
 
@@ -47,7 +47,11 @@ class UnicodeKeys:
     """Windows only: a hook on the program's own message queue (WH_GETMESSAGE). When a "Unicode key" (VK_PACKET)
     for one of the program's windows is taken from the queue, Windows is asked to make its letter (a WM_CHAR, put
     next in the queue) and the key itself is blanked out, and so is its key-up. Qt then gets the letter on its own,
-    as it gets letters from input methods, and types it into the box with the cursor."""
+    as it gets letters from input methods, and types it into the box with the cursor.
+
+    A letter outside the basic range (an emoji and the like) comes as two Unicode keys, one for each half. Qt
+    passes a lone letter on half by half, and a text box takes no half alone, so the two halves are joined here
+    and given to the box together, as Qt itself does when it reads them with their keys."""
 
     def __init__(self):
         import ctypes
@@ -65,12 +69,16 @@ class UnicodeKeys:
         u.UnhookWindowsHookEx.restype = wintypes.BOOL
         u.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
         u.TranslateMessage.restype = wintypes.BOOL
+        u.PeekMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT,
+                                   wintypes.UINT]
+        u.PeekMessageW.restype = wintypes.BOOL
         u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
         u.GetClassNameW.restype = ctypes.c_int
         k.GetCurrentThreadId.restype = wintypes.DWORD
         self._u = u
         self._msg_t = wintypes.MSG
         self._qt_hwnds: dict[int, bool] = {}
+        self._high: int | None = None          # the first half of a letter outside the basic range
         self.calls = self.keys = self.packets = self.typed = 0     # what the hook saw (for the checks)
         self.errors: list[str] = []
         self._proc = proc_t(self._hook)        # kept: Windows calls it for as long as the hook is in place
@@ -114,7 +122,38 @@ class UnicodeKeys:
         self.packets += 1
         if msg.message == WM_KEYDOWN and self._u.TranslateMessage(self._ct.byref(msg)):
             self.typed += 1                    # the letter is now next in the queue
+            self._halves(msg.hWnd)
         msg.message = WM_NULL                  # Qt sees no key, so it keeps no record of one
+
+    def _halves(self, hwnd):
+        """The letter just made is half of a pair: take it out of the queue; with its other half, give both."""
+        ch = self._msg_t()
+        if not self._u.PeekMessageW(self._ct.byref(ch), hwnd, WM_CHAR, WM_CHAR, PM_NOREMOVE):
+            return
+        unit = int(ch.wParam) & 0xFFFF
+        if not 0xD800 <= unit <= 0xDFFF:
+            self._high = None
+            return                             # an ordinary letter: Qt reads it from the queue
+        self._u.PeekMessageW(self._ct.byref(ch), hwnd, WM_CHAR, WM_CHAR, PM_REMOVE)
+        if unit <= 0xDBFF:
+            self._high = unit
+        elif self._high is not None:
+            text = (chr(self._high) + chr(unit)).encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+            self._high = None
+            commit(text)
+
+
+def commit(text: str) -> bool:
+    """Gives text to the box with the cursor, as Qt gives a letter made of two halves."""
+    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtGui import QGuiApplication, QInputMethodEvent
+    target = QGuiApplication.focusObject()
+    if target is None:
+        return False
+    ev = QInputMethodEvent()
+    ev.setCommitString(text)
+    QCoreApplication.sendEvent(target, ev)
+    return True
 
 
 _FILTER: UnicodeKeys | None = None

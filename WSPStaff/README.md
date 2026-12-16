@@ -155,6 +155,13 @@ are hidden when the menu is narrowed.
 - **Tables.** Columns are sized to their contents, and long headings wrap onto two lines. Point at a cell that is
   cut short to see the whole text. Right-click a heading to show or hide columns, or to fit the columns to their
   contents again; drag a heading's edge to change its width.
+- **Typing in Sinhala.** Type in any box with the Sinhala keyboards that come with Windows (**Sinhala** and
+  **Sinhala - Wij 9**) or with a Sinhala typing program (Singlish / phonetic or Wijesekara helpers): the text comes
+  out as it does in Word. Typing programs send each letter as a "Unicode key"; the program now takes the letter
+  itself, so letters are no longer repeated (ශශශශ…) or mixed up. Drop-down boxes you can type in (designation,
+  work place, Sinhala designation and the like) list the earlier answers that contain what you type **under** the
+  box; click one to use it. They never fill in or select text while you type, so a typing program's Backspace
+  removes its own letter. Sinhala is shown in Nirmala UI, the Sinhala font of the letters.
 - **Small screens.** The tool bars wrap onto a second line rather than widening the window, so the program fits
   a laptop screen.
 
@@ -539,6 +546,8 @@ The build then:
 - runs the tests
 - self-tests the program
 - installs it silently, self-tests the installed copy and uninstalls it
+- types Sinhala into the program's boxes the way the Windows Sinhala keyboards and Sinhala typing programs do, and
+  compares the result with a plain Windows text box (`tools/typing_check.py`, artifact **typing-check**)
 
 The installer and its SHA-256 checksum are under **Actions → the run → Artifacts → WSP-Project-Staff-Setup**.
 Artifacts are kept for 30 days.

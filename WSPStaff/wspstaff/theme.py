@@ -11,7 +11,7 @@ APP_ID = "NWSDB.WSPStaff.1"           # Windows AppUserModelID – must match in
 APP_TAGLINE = "Project staff, contract extensions and approvals"
 ORG_NAME = "National Water Supply & Drainage Board"
 ORG_SHORT = "NWSDB"
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 # shown in Data & Settings → About only
 CREDITS = ("Developed by Eng. Imantha Dilshan as advised by the Deputy General Manager (DC), "
            "Eng. Lasantha Rupasinghe.")
@@ -75,6 +75,9 @@ MODE = "light"
 globals().update(LIGHT)
 
 ICON_FONT = "Segoe MDL2 Assets"
+# Text font, then the Sinhala fonts that come with Windows (Nirmala UI is also the letters' Sinhala font), so Sinhala
+# letters always come from a Sinhala font with its joined letters instead of whatever Windows picks.
+UI_FONTS = ["Segoe UI", "Nirmala UI", "Iskoola Pota"]
 ICONS = {
     "dashboard": "", "register": "", "queue": "", "weekly": "",
     "project": "", "archive": "", "settings": "", "add": "",
@@ -219,7 +222,7 @@ def apply_palette(app):
 def build_qss() -> str:
     g = globals()
     return f"""
-* {{ font-family: 'Segoe UI'; font-size: 10pt; color: {g['TEXT']}; }}
+* {{ font-family: 'Segoe UI', 'Nirmala UI', 'Iskoola Pota'; font-size: 10pt; color: {g['TEXT']}; }}
 QMainWindow, QDialog {{ background: {g['BG']}; }}
 #ContentArea, #DialogBody, QStackedWidget, QScrollArea > QWidget > QWidget#ContentArea {{ background: transparent; }}
 QAbstractScrollArea#DialogScroll, QScrollArea#DialogScroll > QWidget {{ background: transparent; }}

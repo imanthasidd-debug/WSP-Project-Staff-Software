@@ -70,6 +70,24 @@ def test_typed_text_reaches_every_box(app):
     top.close()
 
 
+def test_letter_of_two_halves_reaches_the_box(app):
+    """An emoji typed as two Unicode keys is joined by the hook and given to the box with the cursor as one."""
+    from wspstaff import keyinput
+    top = QWidget()
+    lay = QVBoxLayout(top)
+    le = QLineEdit()
+    lay.addWidget(le)
+    top.show()
+    top.activateWindow()
+    le.setFocus()
+    app.processEvents()
+    assert type_text("ජල ")
+    assert keyinput.commit("\U0001F600")
+    assert type_text(" ශ්‍රී")
+    assert le.text() == "ජල \U0001F600 ශ්‍රී"
+    top.close()
+
+
 def test_no_hook_outside_windows(app):
     import sys
 

@@ -10,11 +10,11 @@ Designation in Sinhala): it fills only empty boxes, light blue, for the officer 
 A Sinhala name already in the program is never replaced from a list."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 import html
 import os
 
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHeaderView, QLabel, QTableWidget, QTableWidgetItem,
                                QTabWidget)
 
@@ -278,7 +278,6 @@ def open_list(main):
     if d.rows:
         d.exec()
     else:
-        from .dialogs import ask
         if ask(main, "Sinhala details", "Every active staff member already has a Sinhala name and designation. "
                "Show them all, to check or correct?", yes="Show all"):
             SinhalaFillDialog(main, show_all=True).exec()

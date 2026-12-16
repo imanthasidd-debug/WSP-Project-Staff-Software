@@ -272,6 +272,26 @@ def run_selftest(report: str | None = None) -> int:
         assert sa.verticalScrollBar().value() > 0, "the mouse wheel did not scroll the page"
         sa.close()
 
+    def typing():
+        # Windows: the hook that turns typing programs' Unicode keys into letters (keyinput.py) is in place and sees
+        # the program's messages; typing itself is checked on a desktop by tools/typing_check.py in the build
+        from . import keyinput
+        if sys.platform != "win32":
+            assert keyinput.install(app) is None
+            return
+        import ctypes
+        hook = keyinput.install(app)
+        assert hook is not None, "the typing hook could not be put in place"
+        before = hook.calls
+        u32, k32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+        assert u32.PostThreadMessageW(k32.GetCurrentThreadId(), 0x8000 + 0x123, 0, 0), "message not posted"
+        for _ in range(50):
+            app.processEvents()
+            if hook.calls > before:
+                break
+        assert hook.calls > before, "the typing hook saw none of the program's messages"
+        assert not hook.errors, hook.errors
+
     def backups():
         # a checked backup, a second copy on "another drive", and the draft store (nothing typed is lost)
         from . import backup
@@ -294,6 +314,7 @@ def run_selftest(report: str | None = None) -> int:
     for name, fn in (("database and users", db_and_users), ("Excel import", import_list),
                      ("Sinhala names from a list", sinhala_names), ("extension workflow", workflow), ("letter formats (Word)", letter_formats),
                      ("letters as PDF", letters_as_pdf), ("mouse wheel over fields", wheel_guard),
+                     ("typing with Sinhala typing programs", typing),
                      ("circular texts", circular_texts),
                      ("Excel reports", excel_reports), ("backups and drafts", backups),
                      ("windows and pages", windows)):

@@ -23,7 +23,8 @@ SETTINGS = ("NWSDB", os.environ.get("WSPSTAFF_SETTINGS") or "WSPStaff")
 
 
 def ufont(size: float, weight=None) -> QFont:
-    f = QFont("Segoe UI")
+    f = QFont()
+    f.setFamilies(theme.UI_FONTS)
     f.setPointSizeF(size)
     if weight is not None:
         f.setWeight(weight)

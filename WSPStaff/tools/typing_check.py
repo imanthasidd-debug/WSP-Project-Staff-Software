@@ -4,7 +4,8 @@ plain Windows text box (which gets typed text the way Word does):
 * the two Sinhala keyboards that come with Windows ("Sinhala" and "Sinhala - Wij 9"), every key with and without
   Shift (and AltGr where the keyboard has it);
 * "Unicode keys" as Sinhala typing programs send them: each letter pressed and let go, letters pressed with no
-  key-up, a whole word pressed before the key-ups, and a letter put right with Backspace.
+  key-up, a whole word pressed before the key-ups, and a letter put right with Backspace; and emoji, which come as
+  two Unicode keys (one for each half).
 
 Each check runs on the boxes as Qt has them and again with the program's fix (wspstaff/keyinput.py) in place.
 
@@ -105,6 +106,7 @@ user32.DestroyWindow.argtypes = [wintypes.HWND]
 user32.SetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPCWSTR]
 
 TEXT = "ශ්‍රී ලංකා ජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය – ප්‍රාදේශීය කාර්යාලය"
+TEXT_PAIRS = "ජල 😀 ශ්‍රී 👍"      # letters outside the basic range come as two Unicode keys, one for each half
 LAYOUTS = (("0000045B", "Sinhala"), ("0001045B", "Sinhala - Wij 9"))
 KEYS = (list(range(0x30, 0x3A)) + list(range(0x41, 0x5B)) + list(range(0xBA, 0xC1)) + list(range(0xDB, 0xE0))
         + [0xE2, VK_SPACE])
@@ -128,8 +130,14 @@ def send(inputs: list[INPUT]) -> int:
     return user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
 
 
-def uni(c: str, up: bool) -> INPUT:
-    return ki(0, ord(c), KEYEVENTF_UNICODE | (KEYEVENTF_KEYUP if up else 0))
+def uni(c: str | int, up: bool) -> INPUT:
+    return ki(0, c if isinstance(c, int) else ord(c), KEYEVENTF_UNICODE | (KEYEVENTF_KEYUP if up else 0))
+
+
+def halves(text: str) -> list[int]:
+    """UTF-16 units: a letter outside the basic range is two of them, as typing programs send it."""
+    raw = text.encode("utf-16-le")
+    return [int.from_bytes(raw[i:i + 2], "little") for i in range(0, len(raw), 2)]
 
 
 def tap(vk: int) -> list[INPUT]:
@@ -226,19 +234,22 @@ class WinBox:
         return buf[:max(0, min(copied, n))]
 
 
-def unicode_patterns(text: str) -> dict[str, list[list[INPUT]]]:
-    """Keystrokes (each a list of inputs sent at once) as Sinhala typing programs send them."""
+def unicode_patterns() -> list[tuple[str, str, list[list[INPUT]]]]:
+    """(name, text, keystrokes – each a list of inputs sent at once) as Sinhala typing programs send them."""
+    text = TEXT
     words = text.split(" ")
-    return {
-        "each letter pressed and let go": [[uni(c, False), uni(c, True)] for c in text],
-        "letters pressed with no key-up": [[uni(c, False)] for c in text],
-        "a word pressed before the key-ups": [[uni(c, False) for c in w + (" " if i < len(words) - 1 else "")]
-                                              + [uni(c, True) for c in w + (" " if i < len(words) - 1 else "")]
-                                              for i, w in enumerate(words)],
-        "a letter put right with Backspace": [k for c in text for k in
-                                              ([uni("්", False), uni("්", True)],
-                                               tap(VK_BACK) + [uni(c, False), uni(c, True)])],
-    }
+    return [
+        ("each letter pressed and let go", text, [[uni(c, False), uni(c, True)] for c in text]),
+        ("letters pressed with no key-up", text, [[uni(c, False)] for c in text]),
+        ("a word pressed before the key-ups", text,
+         [[uni(c, False) for c in w + (" " if i < len(words) - 1 else "")]
+          + [uni(c, True) for c in w + (" " if i < len(words) - 1 else "")] for i, w in enumerate(words)]),
+        ("a letter put right with Backspace", text,
+         [k for c in text for k in ([uni("්", False), uni("්", True)], tap(VK_BACK) + [uni(c, False), uni(c, True)])]),
+        ("emoji as two halves, each pressed and let go", TEXT_PAIRS,
+         [[uni(u, False), uni(u, True)] for u in halves(TEXT_PAIRS)]),
+        ("emoji as two halves, no key-up", TEXT_PAIRS, [[uni(u, False)] for u in halves(TEXT_PAIRS)]),
+    ]
 
 
 def type_into(box, keystrokes) -> tuple[str | None, bool]:
@@ -290,9 +301,9 @@ def main(report: str | None) -> int:
 
     # --- Unicode keys, as typing programs send them -------------------------------------------------------------
     say("\n== Unicode keys (as Sinhala typing programs send them) ==")
-    for pname, keys in unicode_patterns(TEXT).items():
+    for pname, text, keys in unicode_patterns():
         want, ok = type_into(native, keys)
-        say(f"\n-- {pname}\n   Windows text box: {'same as typed' if want == TEXT else show(want)}")
+        say(f"\n-- {pname}\n   Windows text box: {'same as typed' if want == text else show(want)}")
         if want is None:
             continue
         for fixed in (False, True):
