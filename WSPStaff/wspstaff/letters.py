@@ -135,7 +135,7 @@ EXTRA_LABELS = {
 }
 # example shown in the empty box in the letter window
 HINTS = {"office_si": "e.g. කළමනාකරු (අම්පාර)", "region_si": "e.g. නියෝජ්‍ය සාමාන්‍යාධිකාරී (නැගෙනහිර)",
-         "finance_ref": "e.g. මු/වැ/2026/45", "project_address_si": "e.g. පහළ කොන්ඩදෙණිය,\nකටුගස්තොට.",
+         "finance_ref": "e.g. මු/වැ/2026/45", "project_address_si": "e.g. පහළ කොණ්ඩදෙණිය,\nකටුගස්තොට.",
          "bank_details": "e.g. Manager, Bank of Ceylon, Kandy Branch\nA/C : 0001234567",
          "cola": "e.g. 17,800.00", "professional_allowance": "leave empty if not paid",
          "compensatory_allowance": "leave empty if not paid"}

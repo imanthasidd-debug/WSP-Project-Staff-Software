@@ -362,7 +362,8 @@ The office's letters print the date with the day left blank (for example `2026.0
 write in. Untick **Leave the day of the date blank** to print the full date.
 
 The letters print the office's own wording, as in its letters, with the spelling mistakes of those letters
-corrected (for example පරිගණක, යාවත්කාලීන, කළමනාකාරීත්වයේ, ජීවන, ස්ථිර, වාර්තා, සලකා, භාරදී, *Permanency*, *Nil*,
+corrected (for example පරිගණක, යාවත්කාලීන, කළමනාකාරිත්වයේ, ජීවන, ස්ථිර, වාර්තා, සලකා, රාජකාරි, 1958 අංක 15 දරන,
+නොවුවහොත්, කොන්දේසිවල, සේවා නියුක්තිකයන්ගේ භාර අරමුදල, සේවක අර්ථසාධක අරමුදල, යුතු වේ, *Permanency*, *Nil*,
 *loss of goods*, *Total of item 6 overleaf*). Nothing is translated. To change a word, upload the corrected format
 (below). A format uploaded for one of these types is used instead; the built-in one stays in the **Format** list.
 
