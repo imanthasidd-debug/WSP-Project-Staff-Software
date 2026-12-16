@@ -178,10 +178,12 @@ class QtBox:
         self.name, self.w, self.top = name, widget, top
 
     def reset(self) -> bool:
-        if isinstance(self.w, QComboBox):
-            c = self.w.completer()
+        for cb in self.top.findChildren(QComboBox):       # a list left open by the last box would take the keys
+            c = cb.completer()
             if c is not None and c.popup() is not None:
                 c.popup().hide()
+            cb.hidePopup()
+        if isinstance(self.w, QComboBox):
             self.w.setEditText("")
         elif isinstance(self.w, QPlainTextEdit):
             self.w.setPlainText("")
@@ -298,6 +300,10 @@ def main(report: str | None) -> int:
                 keyinput.install(app)
             else:
                 keyinput.uninstall(app)
+            f = keyinput._FILTER
+            if fixed:
+                say(f"   (fix: {'installed' if f else 'NOT installed'})")
+            before = (f.calls, f.keys, f.packets, f.typed) if f else None
             for box in qt_boxes:
                 got, ok = type_into(box, keys)
                 good = got == want
@@ -308,6 +314,11 @@ def main(report: str | None) -> int:
                     checked += 1
                     if fixed and not good and box.w is not raw:
                         failures.append(f"{pname} / {box.name}")
+            if f is not None and before is not None:
+                say(f"   (fix saw: {f.calls - before[0]} messages, {f.keys - before[1]} key messages, "
+                    f"{f.packets - before[2]} Unicode keys; typed {f.typed - before[3]} letters)")
+                for e in f.errors[:3]:
+                    say("   (fix error) " + e.replace("\n", " | "))
     keyinput.install(app)
 
     # --- the Sinhala keyboards that come with Windows ------------------------------------------------------------

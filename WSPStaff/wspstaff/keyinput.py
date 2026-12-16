@@ -82,6 +82,8 @@ class UnicodeKeys(QAbstractNativeEventFilter):
         self._high: int | None = None          # first half of a pair of UTF-16 units (emoji and the like)
         self._qt_hwnds: dict[int, bool] = {}
         self.typed = 0                         # letters handled (for the self-test)
+        self.calls = self.keys = self.packets = 0
+        self.errors: list[str] = []
 
     def _is_qt(self, hwnd) -> bool:
         """Only the program's own windows (Qt's window classes), never a native dialog's."""
@@ -95,17 +97,24 @@ class UnicodeKeys(QAbstractNativeEventFilter):
         return self._qt_hwnds[key]
 
     def nativeEventFilter(self, event_type, message):
+        self.calls += 1
         try:
             return self._filter(event_type, message)
-        except Exception:  # noqa: BLE001 – never let typing break the program
+        except Exception as ex:  # noqa: BLE001 – never let typing break the program
+            if len(self.errors) < 5:
+                import traceback
+                self.errors.append(f"{type(ex).__name__}: {ex}\n{traceback.format_exc(limit=3)}")
             return False, 0
 
     def _filter(self, event_type, message):
         if not message:
             return False, 0
         msg = self._msg_t.from_address(int(message))
+        if msg.message in (WM_KEYDOWN, WM_KEYUP):
+            self.keys += 1
         if msg.wParam != VK_PACKET or msg.message not in (WM_KEYDOWN, WM_KEYUP):
             return False, 0
+        self.packets += 1
         if bytes(event_type) != b"windows_generic_MSG" or not self._is_qt(msg.hWnd):
             return False, 0
         if QGuiApplication.focusWindow() is None:
