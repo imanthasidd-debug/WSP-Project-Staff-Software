@@ -6,6 +6,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QCoreApplication, QEvent, Qt  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QCompleter, QLineEdit, QPlainTextEdit, QTableWidget,  # noqa: E402
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -17,15 +19,19 @@ def app():
     yield QApplication.instance() or QApplication([])
 
 
-def test_utf16_units_to_text():
-    from wspstaff import keyinput
-    assert keyinput.text_of([0x0DC1, 0x0DCA, 0x200D, 0x0DBB, 0x0DD3]) == "ශ්‍රී"
-    assert keyinput.text_of([0xD83D, 0xDE00]) == "\U0001F600"
-    assert keyinput.text_of([0x0D9A, 0xD83D]) == "ක"                      # a lone half is dropped
+def type_text(text: str) -> bool:
+    """A letter that comes on its own (no key), passed on as Qt passes on the letter Windows makes from a Unicode
+    key once keyinput.UnicodeKeys has blanked the key out: key code 0 with the text, to the focused window."""
+    win = QGuiApplication.focusWindow()
+    if win is None:
+        return False
+    for kind in (QEvent.KeyPress, QEvent.KeyRelease):
+        QCoreApplication.sendEvent(win, QKeyEvent(kind, 0, Qt.NoModifier, text))
+    return True
 
 
 def test_typed_text_reaches_every_box(app):
-    from wspstaff import dialogs, keyinput, letter_dialog
+    from wspstaff import dialogs, letter_dialog
     top = QWidget()
     lay = QVBoxLayout(top)
     le, pt = QLineEdit(), QPlainTextEdit()
@@ -45,7 +51,7 @@ def test_typed_text_reaches_every_box(app):
         w.setFocus()
         app.processEvents()
         for c in TEXT:
-            assert keyinput.type_text(c)
+            assert type_text(c)
             app.processEvents()
         for cb in (choice, plain):
             cb.completer().popup().hide()
@@ -64,7 +70,7 @@ def test_typed_text_reaches_every_box(app):
     top.close()
 
 
-def test_no_filter_outside_windows(app):
+def test_no_hook_outside_windows(app):
     import sys
 
     from wspstaff import keyinput
