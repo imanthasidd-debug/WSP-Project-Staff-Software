@@ -54,14 +54,6 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
-      - name: Typing check (Sinhala keyboards and typing programs, on the real Windows desktop)
-        # types Sinhala into the program's boxes and compares with a plain Windows text box; the report is kept with
-        # the self-test reports
-        continue-on-error: true
-        run: |
-          python tools/typing_check.py (Join-Path $env:RUNNER_TEMP "typing-check.txt")
-          if ($LASTEXITCODE -ne 0) { throw "Typing check: exit code $LASTEXITCODE" }
-
       - name: Install Inno Setup if missing
         run: |
           $found = @("$env:LOCALAPPDATA\Programs", ${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ } |
@@ -119,7 +111,43 @@ jobs:
             WSPStaff/dist/selftest.txt
             ${{ runner.temp }}/selftest-installed.txt
             ${{ runner.temp }}/install.log
-            ${{ runner.temp }}/typing-check.txt
+          if-no-files-found: ignore
+          retention-days: 3
+
+  typing:
+    # Types Sinhala into the program's boxes on the real Windows desktop, the way the Windows Sinhala keyboards and
+    # Sinhala typing programs do, and compares with a plain Windows text box (Actions → this run → Artifacts →
+    # "typing-check"). It does not hold up the installer.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: WSPStaff
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: WSPStaff/requirements*.txt
+
+      - name: Install Python packages
+        run: python -m pip install -r requirements.txt
+
+      - name: Typing check
+        run: |
+          python tools/typing_check.py (Join-Path $env:RUNNER_TEMP "typing-check.txt")
+          if ($LASTEXITCODE -ne 0) { throw "Typing check: exit code $LASTEXITCODE" }
+
+      - name: Keep the typing report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: typing-check
+          path: ${{ runner.temp }}/typing-check.txt
           if-no-files-found: ignore
           retention-days: 3
 

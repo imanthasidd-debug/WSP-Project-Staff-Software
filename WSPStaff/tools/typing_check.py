@@ -29,6 +29,11 @@ if sys.platform != "win32":
     print("typing_check: Windows only")
     sys.exit(0)
 
+for stream in (sys.stdout, sys.stderr):           # the build's console cannot show Sinhala otherwise
+    try:
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
 faulthandler.enable()
 faulthandler.dump_traceback_later(420, exit=True)
 
@@ -211,8 +216,8 @@ class WinBox:
     def text(self) -> str:
         n = user32.SendMessageW(self.hwnd, WM_GETTEXTLENGTH, 0, 0)
         buf = ctypes.create_unicode_buffer(n + 2)
-        user32.SendMessageW(self.hwnd, WM_GETTEXT, n + 1, ctypes.cast(buf, ctypes.c_void_p).value)
-        return buf.value
+        copied = user32.SendMessageW(self.hwnd, WM_GETTEXT, n + 1, ctypes.cast(buf, ctypes.c_void_p).value)
+        return buf[:max(0, min(copied, n))]
 
 
 def unicode_patterns(text: str) -> dict[str, list[list[INPUT]]]:
