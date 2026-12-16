@@ -49,7 +49,7 @@ KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 0x1, 0x2, 0x4
 VK_BACK, VK_SHIFT, VK_CONTROL, VK_MENU, VK_RMENU, VK_SPACE, VK_ESCAPE = 0x08, 0x10, 0x11, 0x12, 0xA5, 0x20, 0x1B
 KLF_ACTIVATE = 0x1
 WS_OVERLAPPEDWINDOW, WS_VISIBLE, WS_BORDER = 0x00CF0000, 0x10000000, 0x00800000
-WM_SETTEXT, WM_GETTEXT, WM_GETTEXTLENGTH = 0x000C, 0x000D, 0x000E
+WM_GETTEXT, WM_GETTEXTLENGTH, EM_SETSEL = 0x000D, 0x000E, 0x00B1
 
 
 class KEYBDINPUT(ctypes.Structure):
@@ -102,6 +102,7 @@ user32.BringWindowToTop.argtypes = [wintypes.HWND]
 user32.SetFocus.argtypes = [wintypes.HWND]
 user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.DestroyWindow.argtypes = [wintypes.HWND]
+user32.SetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPCWSTR]
 
 TEXT = "ශ්‍රී ලංකා ජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය – ප්‍රාදේශීය කාර්යාලය"
 LAYOUTS = (("0000045B", "Sinhala"), ("0001045B", "Sinhala - Wij 9"))
@@ -178,7 +179,9 @@ class QtBox:
 
     def reset(self) -> bool:
         if isinstance(self.w, QComboBox):
-            self.w.completer().popup().hide() if self.w.completer() else None
+            c = self.w.completer()
+            if c is not None and c.popup() is not None:
+                c.popup().hide()
             self.w.setEditText("")
         elif isinstance(self.w, QPlainTextEdit):
             self.w.setPlainText("")
@@ -207,7 +210,8 @@ class WinBox:
                                            700, 120, 520, 90, None, None, None, None)
 
     def reset(self) -> bool:
-        user32.SendMessageW(self.hwnd, WM_SETTEXT, 0, ctypes.cast(ctypes.c_wchar_p(""), ctypes.c_void_p).value)
+        user32.SetWindowTextW(self.hwnd, "")
+        user32.SendMessageW(self.hwnd, EM_SETSEL, 0, 0)
         ok = bring(self.hwnd)
         user32.SetFocus(self.hwnd)
         pump(40)
