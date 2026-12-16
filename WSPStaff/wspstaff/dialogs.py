@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QCo
                                QVBoxLayout, QWidget)
 from shiboken6 import isValid
 
-from . import logic, theme
+from . import keyinput, logic, theme
 from .fill import LABEL_KEY, REQUIRED_KEY, FillBar, FillGuide, label_for
 from .widgets import SETTINGS, Banner, DataTable, app_logo_pixmap, glyph_icon, icon_button, paint_backdrop
 
@@ -406,6 +406,7 @@ OFFICER_DESIGNATIONS = [
 def combo(items, editable=False, current=None, blank=True) -> QComboBox:
     cb = QComboBox()
     cb.setEditable(editable)
+    keyinput.safe_completion(cb)       # earlier answers listed under the box; typed text is never changed
     # long project names must not widen the form; the drop-down list still shows them in full
     cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
     cb.setMinimumContentsLength(14)

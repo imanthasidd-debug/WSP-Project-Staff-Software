@@ -54,6 +54,14 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
+      - name: Typing check (Sinhala keyboards and typing programs, on the real Windows desktop)
+        # types Sinhala into the program's boxes and compares with a plain Windows text box; the report is kept with
+        # the self-test reports
+        continue-on-error: true
+        run: |
+          python tools/typing_check.py (Join-Path $env:RUNNER_TEMP "typing-check.txt")
+          if ($LASTEXITCODE -ne 0) { throw "Typing check: exit code $LASTEXITCODE" }
+
       - name: Install Inno Setup if missing
         run: |
           $found = @("$env:LOCALAPPDATA\Programs", ${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ } |
@@ -111,6 +119,7 @@ jobs:
             WSPStaff/dist/selftest.txt
             ${{ runner.temp }}/selftest-installed.txt
             ${{ runner.temp }}/install.log
+            ${{ runner.temp }}/typing-check.txt
           if-no-files-found: ignore
           retention-days: 3
 

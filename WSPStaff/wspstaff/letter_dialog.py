@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QLabel,
                                QScrollArea, QVBoxLayout, QWidget)
 from shiboken6 import isValid
 
-from . import letters, logic, pdf, theme
+from . import keyinput, letters, logic, pdf, theme
 from .dialogs import AppDialog, FormGrid, MessageDialog, ask, error, info, open_file
 from .drafts import DraftKeeper, when
 from .widgets import SETTINGS, Banner, DateField, DateLine
@@ -43,6 +43,7 @@ def _choice_box() -> QComboBox:
     """An editable drop-down that does not widen the form for long entries (the list still shows them in full)."""
     w = QComboBox()
     w.setEditable(True)
+    keyinput.safe_completion(w)        # earlier answers listed under the box; typed text is never changed
     w.setInsertPolicy(QComboBox.NoInsert)
     w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
     w.setMinimumContentsLength(12)

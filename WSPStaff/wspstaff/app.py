@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QH
                                QMenu, QPushButton, QScrollArea, QSplashScreen, QStackedWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
-from . import backup, logic, runtime, theme, updater
+from . import backup, keyinput, logic, runtime, theme, updater
 from .db import Database
 from .dialogs import ChangePasswordDialog, FirstAdminDialog, LoginDialog, ask, choice, info
 from .runtime import LOG
@@ -1129,6 +1129,7 @@ def run():
     app.setQuitOnLastWindowClosed(True)
     theme.detect_icon_font()
     install_wheel_guard(app)
+    keyinput.install(app)                   # typed Sinhala comes out as in Word (see keyinput.py)
     ctrl = Controller(app)
     if not ctrl.start():
         return 0
