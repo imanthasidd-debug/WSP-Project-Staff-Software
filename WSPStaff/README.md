@@ -221,7 +221,7 @@ Once the network is back, choose the shared database again in **Data & Settings*
 | 1 Viewer | Anyone who only needs to look | View staff, projects, approvals and circulars. NIC and date of birth are partly hidden. |
 | 2 Data Entry Officer | HR subject officer | Add and update staff and projects, record Cabinet decisions and circulars, attach documents, import Excel, prepare and submit extension requests, issue letters and delete the letters they issued |
 | 3 Recommending Officer | Project Director / HR Manager | All of level 2, plus recommend, not recommend, or return requests; a request they submit themselves counts as their recommendation |
-| 4 Approving Officer | Addl. GM / DGM (HR) | All of level 3, plus approve, reject or return; manage letter formats; delete any letter; see the audit log |
+| 4 Approving Officer | Addl. GM / DGM (HR) | All of level 3, plus approve, reject or return; manage letter formats and their wording; delete any letter; see the audit log |
 | 5 System Administrator | HR system administrator | Everything, plus users, rules, database, backups and deleting records |
 
 **Separation of duties** is on by default. Nobody can approve a request that they prepared or recommended. The
@@ -372,8 +372,9 @@ The letters print the office's own wording, as in its letters, with the spelling
 corrected (for example පරිගණක, යාවත්කාලීන, කළමනාකාරිත්වයේ, ජීවන, ස්ථිර, වාර්තා, සලකා, රාජකාරි, 1958 අංක 15 දරන,
 නොවුවහොත්, කොන්දේසිවල, සේවා නියුක්තිකයන්ගේ භාර අරමුදල, සේවක අර්ථසාධක අරමුදල, යුතු වේ, ව්‍යාපෘති අධ්‍යක්ෂ,
 අවශ්‍යතාව, කෘතඥතාවද, පෙර දැනුම්දීමක්, සහතික කළ පිටපත්, ජල සම්පාදන, *Permanency*, *Nil*,
-*loss of goods*, *Total of item 6 overleaf*). Nothing is translated. To change a word, upload the corrected format
-(below). A format uploaded for one of these types is used instead; the built-in one stays in the **Format** list.
+*loss of goods*, *Total of item 6 overleaf*). Nothing is translated. To change the words, use **Change the
+wording…** (below); to change the layout, upload your own format. A format uploaded for one of these types is used
+instead; the built-in one stays in the **Format** list.
 
 The Sinhala in a letter comes only from what the office typed: the staff and project records, the letter window,
 and earlier letters. Sinhala saved in letters issued by versions before 1.3.0 (which translated by machine) is not
@@ -383,9 +384,51 @@ Databases made by an older version are brought up to date when the new version o
 fields and the request fields are added, and letters issued as *Service letter* are listed as *Service
 certificate*.
 
+### Changing the wording of the built-in formats
+
+The words of the six built-in formats can be changed in the program, without Word: **Letters → Letter formats →
+Change the wording…** (level 4 or above).
+
+1. Choose the **Letter**. The list on the left shows its parts in the order they print: the letter number, who it
+   is addressed to, the subject, the letter text, where to report, the closing, who signs, the copies, the
+   acceptance slip, and the form's headings. The **letter head** (division and board names, address, telephone,
+   fax and e-mail) is at the bottom; it is the same in every letter printed on it, so a change there shows in all
+   of them.
+2. Click a part and change its words in the box. Under the box:
+   - **Insert a field…** puts a field such as `{{name_si}}` where the cursor is; the fields of this letter are at
+     the top of the list;
+   - **Put back the original** brings back the program's own wording for the part, which is shown below the box
+     while yours is different.
+3. How to type each kind of part is shown above the box:
+   - **Letter text:** leave an empty line between paragraphs. The first paragraph has no number and the others
+     are numbered in the letter's own style (2., 3. … or 02., 03. …), so paragraphs can be added, removed or moved
+     without renumbering them.
+   - **Copies:** one copy on each line, *to whom - why* (a dash with a space before it), for example
+     `නියෝජ්‍ය සාමාන්‍යාධිකාරී (මුදල්) - දැන ගැනීම සඳහා`. The copies are numbered in the letter.
+   - **Particulars** (service certificate): one item on each line, *heading : details*.
+   - Other parts print as typed; a new line in the box is a new line in the letter.
+   - To print words in bold write `**like this**`; to underline them write `__like this__`. A longer row of
+     underscores, such as `______`, prints as it is.
+   - An emptied part is left out of the letter (for example an emptied list of copies leaves out the heading
+     *පිටපත්* as well).
+4. Changed parts are marked with **●**. The program warns, in orange, when a field of the original wording is no
+   longer in the text, when a field is not one it fills (check the spelling: such a field becomes a box to fill in
+   when the letter is issued), or when braces do not make a field.
+5. **Preview…** shows the format with your wording as a PDF (where the PC cannot make a PDF, it opens the Word
+   file). **Copy all text** copies the wording of the letter, for checking with another tool. **Put back all…**
+   brings back the program's own wording in all the changed parts of the letter (not the letter head).
+6. Click **Save**. Letters issued from then on, on every PC sharing the database, use the new wording; letters
+   already issued do not change. The change is written in the audit log, and the wording is in the database, so
+   it is kept in the backups.
+
+Only the parts you change keep your wording: the other parts follow the program's wording, including corrections in
+later versions. **Get built-in format…** saves a format with your wording. When an uploaded format is in use for the
+letter type, the window says so: your wording is then used only when *NWSDB format (built in)* is chosen in the
+letter window, or after the uploaded format is switched off.
+
 ### Using your own formats
 
-The built-in formats are the office's own. When the office changes a format, upload the new one:
+The built-in formats are the office's own. When the office changes the layout of a format, upload the new one:
 
 1. Open your usual letter in Word.
 2. Type a field name in double curly brackets wherever the program should fill something in, for example
@@ -404,8 +447,8 @@ The built-in formats are the office's own. When the office changes a format, upl
    program lists the fields it found. A field name it does not know becomes a box to fill in when the letter is
    prepared.
 
-Uploading formats needs level 4 or above. **Get built-in format…** saves a built-in format as a .docx file. You
-can use it as a starting point.
+Uploading formats needs level 4 or above. **Get built-in format…** saves a built-in format as a .docx file, with
+your office's wording. You can use it as a starting point.
 
 | Field | Fills in |
 |---|---|

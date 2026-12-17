@@ -160,6 +160,15 @@ def run_selftest(report: str | None = None) -> int:
             vals = letters.context(db, emp, db.get_project(emp["project_id"]))
             out = letters.fill(src, os.path.join(tmp, f"out {t}.docx"), vals)
             assert not letters.scan_placeholders(out)
+        # the office's own wording (Letters → Letter formats → Change the wording…) reaches the letters
+        assert all(formats.blocks(t) for t in letters.LETTER_TYPES), "a format has no parts to change"
+        db.save_letter_wording({"rel.reference": "Self-test wording {{emp_no}}."})
+        src, _name = letters.template_for(db, "Release letter", "builtin")
+        out = letters.fill(src, os.path.join(tmp, "out wording.docx"), {"emp_no": "9900001"})
+        import docx
+        assert any(p.text == "Self-test wording 9900001." for p in docx.Document(out).paragraphs), \
+            "the office's wording is not used"
+        db.save_letter_wording({"rel.reference": None})
 
     def letters_as_pdf():
         from . import letters, pdf
@@ -218,7 +227,9 @@ def run_selftest(report: str | None = None) -> int:
         eid = db.find_employee(emp_no="9900002")["id"]
         from .import_dialog import ImportDialog
         from .sinhala_dialog import SinhalaFillDialog
+        from .wording_dialog import WordingDialog
         for d in (EmployeeDialog(w, eid), EmployeeDialog(w, None), ExtensionDialog(w, None, eid),
+                  WordingDialog(w, "Appointment letter"),
                   LetterDialog(w, eid, "Service certificate"), LetterDialog(w, eid, "End of service letter"),
                   LetterDialog(w, eid, "Appointment letter"),
                   LetterDialog(w, eid, "Gratuity particulars"), SinhalaFillDialog(w),

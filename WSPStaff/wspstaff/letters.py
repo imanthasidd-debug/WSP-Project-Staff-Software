@@ -604,6 +604,31 @@ def canonical(name: str) -> str:
     return ALIASES.get(k, k)
 
 
+def field_tokens(text: str) -> list[str]:
+    """The {{fields}} in a text, in order: "name", or "name:style" for a date written with a style."""
+    out = []
+    for m in PH.finditer(text or ""):
+        tok = canonical(m.group(1)) + (f":{m.group(2).lower()}" if m.group(2) else "")
+        if tok not in out:
+            out.append(tok)
+    return out
+
+
+def check_wording(default: str, text: str, known=()) -> dict:
+    """What to point out about the office's wording for a part of a built-in format:
+    missing – fields of the built-in wording that are no longer in it;
+    unknown – fields the program does not fill (they become boxes to fill in when a letter is issued);
+    styles – date styles the program does not know; broken – braces that do not make a field."""
+    have = {t.split(":")[0] for t in field_tokens(text)}
+    known = set(known) | set(PLACEHOLDERS) | set(EXTRA_LABELS) | {t.split(":")[0] for t in field_tokens(default)}
+    toks = field_tokens(text)
+    rest = PH.sub("", text or "")
+    return {"missing": [t for t in field_tokens(default) if t.split(":")[0] not in have],
+            "unknown": [t for t in toks if t.split(":")[0] not in known],
+            "styles": [t for t in toks if ":" in t and t.split(":")[1] not in DATE_STYLES],
+            "broken": "{{" in rest or "}}" in rest}
+
+
 def scan_placeholders(path: str) -> list[str]:
     """Field names in a .docx, in order of first appearance ({{to_date:ymd}} counts as to_date)."""
     import docx
@@ -733,15 +758,15 @@ def builtin_name(letter_type: str) -> str:
     return "NWSDB format (built in)"
 
 
-def builtin_template(letter_type: str, folder: str | None = None) -> str:
-    """Writes the built-in format for `letter_type` to a .docx and returns its path."""
+def builtin_template(letter_type: str, folder: str | None = None, wording: dict | None = None) -> str:
+    """Writes the built-in format for `letter_type` to a .docx, in the office's own wording where it has changed it
+    (`wording`: part → text, as db.letter_wording() gives it), and returns its path."""
     from . import letter_formats
-    build = letter_formats.BUILDERS.get(letter_type)
-    if not build:
+    if letter_type not in letter_formats.BUILDERS:
         raise ValueError(f"There is no built-in format for “{letter_type}”.")
     folder = folder or os.path.join(tempfile.gettempdir(), "WSPStaff")
     os.makedirs(folder, exist_ok=True)
-    return build(os.path.join(folder, f"Built-in {letter_type}.docx"))
+    return letter_formats.build(letter_type, os.path.join(folder, f"Built-in {letter_type}.docx"), wording)
 
 
 def template_for(db, letter_type: str, template_id=None) -> tuple[str, str]:
@@ -755,7 +780,7 @@ def template_for(db, letter_type: str, template_id=None) -> tuple[str, str]:
     for t in sorted(rows, key=lambda t: t.get("updated_at") or "", reverse=True):
         if t.get("path") and os.path.exists(t["path"]):
             return t["path"], t["name"]
-    return builtin_template(letter_type), builtin_name(letter_type)
+    return builtin_template(letter_type, wording=db.letter_wording()), builtin_name(letter_type)
 
 
 def safe_filename(s: str) -> str:

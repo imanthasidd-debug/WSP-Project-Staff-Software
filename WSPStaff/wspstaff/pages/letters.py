@@ -93,9 +93,13 @@ class LettersPage(Page):
         self.b_builtin = icon_button("Get built-in format…", "download",
                                      tooltip="Save a built-in default format as a Word file to start your own from")
         self.b_builtin.clicked.connect(self._save_builtin)
+        self.b_wording = icon_button("Change the wording…", "edit",
+                                     tooltip="Change the words of the built-in formats in the program, without Word")
+        self.b_wording.clicked.connect(self._edit_wording)
         for b in (self.b_up, self.b_edit, self.b_fopen, self.b_fdel):
             fb.addWidget(b)
         fb.addStretch(1)
+        fb.addWidget(self.b_wording)
         fb.addWidget(self.b_builtin)
         ll.addLayout(fb)
         self.fmt_table = DataTable(FMT_COLS, table_id="formats", hidden=("notes",), multi=False,
@@ -157,9 +161,12 @@ class LettersPage(Page):
             except Exception:  # noqa: BLE001
                 f["_fields"] = None
         self.fmt_table.set_rows(fmts)
+        changed = len(m.db.letter_wording())
         self.fmt_banner.set_text("The office's own formats are built in for: <b>" + ", ".join(letters.LETTER_TYPES)
-                                 + "</b>. Upload a Word format here only when the office changes one of them.")
-        for b in (self.b_up, self.b_edit, self.b_fdel):
+                                 + "</b>. To change their words, use <b>Change the wording…</b>"
+                                 + (f" ({changed} part{'s' if changed != 1 else ''} already changed)" if changed else "")
+                                 + ". Upload a Word format only when the office changes the layout of a letter.")
+        for b in (self.b_up, self.b_edit, self.b_fdel, self.b_wording):
             b.setVisible(m.can("letter_formats"))
         self._buttons()
 
@@ -259,11 +266,19 @@ class LettersPage(Page):
                 return
             self.main.reload()
 
+    def _edit_wording(self):
+        if not self.main.can("letter_formats"):
+            return
+        from ..wording_dialog import WordingDialog
+        sel = self._sel_fmt()
+        if WordingDialog(self.main, sel["letter_type"] if sel else None).exec():
+            self.main.reload()
+
     def _save_builtin(self):
         from ..dialogs import choice
         opts = [(t, t, "default") for t in letters.LETTER_TYPES] + [("cancel", "Cancel", "default")]
-        t = choice(self, "Built-in format", "Which built-in format do you want to save as a Word file? Edit it in Word "
-                   "(keep the {{fields}} you need), then upload it here.", opts)
+        t = choice(self, "Built-in format", "Which built-in format do you want to save as a Word file? It is saved with "
+                   "your office's wording. Edit it in Word (keep the {{fields}} you need), then upload it here.", opts)
         if not t:
             return
         path, _ = QFileDialog.getSaveFileName(self, "Save built-in format",
@@ -272,7 +287,7 @@ class LettersPage(Page):
         if not path:
             return
         try:
-            shutil.copy2(letters.builtin_template(t), path)
+            shutil.copy2(letters.builtin_template(t, wording=self.main.db.letter_wording()), path)
         except Exception as e:  # noqa: BLE001
             error(self, "Save failed", e)
             return

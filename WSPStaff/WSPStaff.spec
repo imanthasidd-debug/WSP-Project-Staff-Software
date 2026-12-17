@@ -38,7 +38,8 @@ a = Analysis(
            ("assets/letterhead_nwsdb.png", "assets"), ("assets/circulars", "assets/circulars"),
            (os.path.join(os.path.dirname(docx.__file__), "parts", "__init__.py"), "docx/parts")]
     + collect_data_files("docx"),
-    hiddenimports=["docx", "lxml.etree", "lxml._elementpath", "comtypes", "comtypes.client", "comtypes.client.dynamic"],
+    hiddenimports=["docx", "lxml.etree", "lxml._elementpath", "comtypes", "comtypes.client", "comtypes.client.dynamic",
+                   "wspstaff.wording_dialog"],
     excludes=EXCLUDES,
     noarchive=False,
 )

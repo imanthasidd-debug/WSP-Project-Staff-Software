@@ -1254,6 +1254,42 @@ class Database:
             self.conn.execute("DELETE FROM templates WHERE id=?", (tid,))
             self.audit("Letter format removed", "template", tid, (r or {}).get("name") or "", commit=False)
 
+    # ------------------------------------------------------------------ the built-in formats' wording
+    def letter_wording(self) -> dict:
+        """The office's own wording for the built-in letter formats (Letters → Letter formats → Change the wording):
+        part → text. Parts not listed print in the built-in wording."""
+        try:
+            data = json.loads(self.get_meta("letter_wording") or "{}")
+        except ValueError:
+            LOG.warning("The saved letter wording could not be read; the built-in wording is used")
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
+
+    def save_letter_wording(self, changes: dict, labels: dict | None = None) -> dict:
+        """Saves the changed parts (part → new text, or None to put back the built-in wording) and returns all the
+        office's wording. Only the parts named change: two people changing different parts at the same time keep
+        each other's work."""
+        self.require("letter_formats")
+        if not changes:
+            return self.letter_wording()
+        with self.conn:
+            # a write first, so that no one else can save between reading the wording and saving it
+            self.conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('letter_wording', '{}')")
+            current = self.letter_wording()
+            for key, text in changes.items():
+                if text is None:
+                    current.pop(key, None)
+                else:
+                    current[key] = str(text)
+            self.set_meta("letter_wording", json.dumps(current, ensure_ascii=False, sort_keys=True), commit=False)
+            names = [(labels or {}).get(k, k) for k in changes]
+            self.audit("Letter wording changed", "letter_formats", None, "\n".join(
+                f"{n}: {'built-in wording put back' if changes[k] is None else 'changed'}"
+                for n, k in zip(names, changes)), commit=False)
+        return current
+
     def list_letters(self, employee_id=None) -> list[dict]:
         if employee_id:
             return self._rows("SELECT * FROM letters WHERE employee_id=? ORDER BY id DESC", (employee_id,))
