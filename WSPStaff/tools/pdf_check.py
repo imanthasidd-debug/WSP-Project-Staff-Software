@@ -50,6 +50,8 @@ def main(folder: str) -> int:
     for fam in ("Nirmala UI", "Calibri", "Times New Roman", "Arial Black"):
         lines.append(f"{fam} → {QFontInfo(QFont(fam)).family()}")
         lines.append("    " + _heights(fam))
+        if docx_pdf.mixed_up(fam, True, False, fam == "Nirmala UI"):
+            lines.append("    bold words are drawn as shapes (one file for all styles)")
     with tempfile.TemporaryDirectory(prefix="wspstaff_pdfcheck_") as tmp:
         jobs = [(t, letters.fill(letters.builtin_template(t, tmp), os.path.join(tmp, f"out {t}.docx"), VALUES))
                 for t in letters.LETTER_TYPES]

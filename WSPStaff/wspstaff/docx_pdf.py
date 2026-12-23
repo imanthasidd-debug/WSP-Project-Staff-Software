@@ -19,9 +19,9 @@ from dataclasses import dataclass, field, replace
 
 from docx import Document
 from docx.oxml.ns import qn
-from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSizeF, Qt, QTextBoundaryFinder
+from PySide6.QtCore import QBuffer, QIODevice, QMarginsF, QPointF, QRectF, QSizeF, Qt, QTextBoundaryFinder
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter,
-                           QPdfWriter, QPen, QRawFont)
+                           QPainterPath, QPdfWriter, QPen, QRawFont)
 
 DPI = 1200
 TW = DPI / 1440                 # one twip (1/20 point) in device units
@@ -102,6 +102,27 @@ def line_heights(family: str, bold: bool, italic: bool) -> tuple[float, float] |
     if not up + down:
         return None
     return (up + max(0, gap - (up + down - (asc - desc)))) / em, down / em
+
+
+@functools.lru_cache(maxsize=64)
+def mixed_up(family: str, bold: bool, italic: bool, sinhala: bool) -> bool:
+    """Whether the PDF writer takes the bold (or italic) letters of a font for its regular ones. Windows 11 keeps all
+    styles of Nirmala UI in one file, and Qt then puts only the first style it meets into the PDF, for all of them.
+    Found by making a small PDF with both styles: it must hold two fonts."""
+    if not (bold or italic):
+        return False
+    buf = QBuffer()
+    buf.open(QIODevice.WriteOnly)
+    w = QPdfWriter(buf)
+    painter = QPainter(w)
+    for b, i in ((False, False), (bold, italic)):
+        f = QFont(family, 12)
+        f.setBold(b)
+        f.setItalic(i)
+        painter.setFont(f)
+        painter.drawText(QPointF(100, 100), "ක" if sinhala else "a")
+    painter.end()
+    return bytes(buf.data()).count(b"/Type /FontDescriptor") < 2
 
 
 # ------------------------------------------------------------------------------------------- styles
@@ -630,9 +651,18 @@ class _Layout:
 
         def draw(painter, x1, y1):
             for x, a in line:
-                painter.setPen(QColor("#" + (a.d.get("color") or "000000")))
-                painter.setFont(a.font)
-                painter.drawText(QPointF(x1 + x, y1 + base), a.text)
+                color, at, f = QColor("#" + (a.d.get("color") or "000000")), QPointF(x1 + x, y1 + base), a.font
+                if mixed_up(f.family(), f.bold(), f.italic(), bool(_SINHALA.search(a.text))):
+                    if a.kind == "space":                        # even a blank would bring the font into the PDF
+                        continue
+                    shape = QPainterPath()                       # the right letters, as drawings
+                    shape.addText(at, f, a.text)
+                    shape.setFillRule(Qt.WindingFill)
+                    painter.fillPath(shape, color)
+                    continue
+                painter.setPen(color)
+                painter.setFont(f)
+                painter.drawText(at, a.text)
             for a, b, size, (kind_, color) in rules:
                 d = {"w": size * (0.09 if kind_ == "thick" else 0.05), "color": color or "000000",
                      "style": {"dotted": "dotted", "dash": "dashed"}.get(kind_, "single")}

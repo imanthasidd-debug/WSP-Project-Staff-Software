@@ -454,14 +454,14 @@ _FYI = "දැන ගැනීම සඳහා"
 
 def extension_letter(path: str) -> str:
     """කොන්ත්‍රාත් සේවා කාලය දීර්ඝ කිරීම – O&M staff (no letter head; the office address is at the top right)."""
-    d = _Doc("Calibri", 11, top=2.3, line=1.15)
+    d = _Doc("Calibri", 11, top=2.0)          # one page, as in the office, with the tall lines of Nirmala UI
     x = 8.3                                 # the office address block, on the right half
     lines_block(d, w("ext.office", "Letter number and office address (top right)",
                      "මගේ අංකය : {{letter_no}}\nජල සම්පාදන ව්‍යාපෘති අංශය,\nජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය\n"
                      "රත්මලාන.", LINES), left=x, last={"after": 11})
-    d.p("{{letter_date:ymd}}", left=x, after=22)
+    d.p("{{letter_date:ymd}}", left=x, after=18)
     lines_block(d, w("ext.to", "Addressed to", "ව්‍යාපෘති අධ්‍යක්ෂ\n{{project_short_si}} මඟින්,\n{{name_si}} {{title_si}}",
-                     LINES), last={"after": 22})
+                     LINES), last={"after": 18})
     para(d, w("ext.subject", "Subject (heading)", "කොන්ත්‍රාත් සේවා කාලය දීර්ඝ කිරීම - {{name_si}} {{title_si}}\n"
                                                  "{{designation_si}} (කොන්ත්‍රාත්) - සේ.අ: {{emp_no}}"),
          bold=True, underline=True, align=CENTER, after=16)
@@ -480,7 +480,7 @@ def extension_letter(path: str) -> str:
     d.gap(40)
     approved = w("ext.approved", "Approval (beside the signature)", "අ.කළේ / {{gm_name_si}}")
     d.p(f"{{{{signatory_name_si}}}}\t{approved}", tabs=[10.16], keep_next=True)
-    d.p("{{signatory_designation_si}}\t{{gm_designation_si}}", tabs=[10.16], after=30)
+    d.p("{{signatory_designation_si}}\t{{gm_designation_si}}", tabs=[10.16], after=26)
     copies_block(d, "ext", "පිටපත් :", dict(after=8, keep_next=True),
                  [(_COPY_FIN, "{{from_date:month_si}} මස සිට පරිගණක පද්ධතිය යාවත්කාලීන කිරීමට කටයුතු කර ඇත."),
                   ("නියෝජ්‍ය සාමාන්‍යාධිකාරී (අ/වි)", _FYI),
@@ -580,11 +580,11 @@ def release_letter(path: str) -> str:
 
 def appointment_letter(path: str) -> str:
     """කොන්ත්‍රාත් පදනම මත පත් කිරීම – appointment of project staff on contract (Sinhala, on the letter head)."""
-    d = _Doc("Calibri", 11, top=0.8, right=2.54)
+    d = _Doc("Calibri", 11, top=0.8, right=2.54, bottom=1.3)       # two pages, with the slip on the second
     letterhead(d)
     ref_line(d, "app.ref")
     addressee_si(d, "app.to")
-    para(d, w("app.salutation", "Salutation", "{{salutation_si}},"), before=18, after=12)
+    para(d, w("app.salutation", "Salutation", "{{salutation_si}},"), before=14, after=12)
     para(d, w("app.subject", "Subject (heading)", "කොන්ත්‍රාත් පදනම මත {{designation_si}} තනතුරකට පත් කිරීම"),
          bold=True, underline=True, align=CENTER, after=12)
     body = (
@@ -620,15 +620,15 @@ def appointment_letter(path: str) -> str:
         "නියම කර ඇති ස්ථානයේ ඉහත සඳහන් තනතුර භාර ගන්නා / නොගන්නා බවද දැන්විය යුතුය. එසේ "
         "නොකළහොත් දෙසතියක් ඇතුළත මෙම පත්වීම අවලංගු වේ. සේවා ස්ථානය වෙනස් වීම සඳහා කරන ඉල්ලීම් "
         "සලකා බලනු නොලැබේ. ඔබ සේවයට වාර්තා කළ යුතු ලිපිනය පහත දක්වා ඇත.")
-    paras_block(d, w("app.body", "Letter text", "\n\n".join(body), PARAS), "01", dict(align=JUSTIFY, after=11),
-                dict(align=JUSTIFY, left=1.27, first=-1.27, tabs=[1.27], after=11))
+    paras_block(d, w("app.body", "Letter text", "\n\n".join(body), PARAS), "01", dict(align=JUSTIFY, after=9),
+                dict(align=JUSTIFY, left=1.27, first=-1.27, tabs=[1.27], after=9))
     # where to report: the project office
     lines_block(d, w("app.report_to", "Where to report (the project office)",
                      "ව්‍යාපෘති අධ්‍යක්ෂ\n{{project_si}}\nජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය\n{{project_address_si}}",
                      LINES), bold=True, left=2.5, keep_next=True, last={"keep_next": False, "after": 22})
     para(d, w("app.closing", "Closing", "මෙයට විශ්වාසී,"), keep_next=True)
-    d.gap(56)
-    signature(d, "app.sign", 24)
+    d.gap(46)
+    signature(d, "app.sign", 18)
     copies_block(d, "app", "පිටපත්", dict(after=10, keep_next=True),
                  [(_COPY_FIN, _FYI),
                   ("නියෝජ්‍ය සාමාන්‍යාධිකාරී (අ/විගණන)", _FYI),
@@ -639,13 +639,13 @@ def appointment_letter(path: str) -> str:
                                             "වාර්තා කරමි / නොකරමි.")
     labels = _lines(w("app.slip_lines", "Acceptance slip: lines to fill in", "අත්සන\nනම\nදිනය", LINES))
     if slip.strip() or labels:
-        cut = d.p("", before=10, after=24, keep_next=True)
+        cut = d.p("", before=6, after=16, keep_next=True)
         _border(cut, "bottom", "dashSmallGap", sz=4, space=1)
-        para(d, slip, after=30, keep_next=True)
+        para(d, slip, after=24, keep_next=True)
         for i, label in enumerate(labels):
             last = i == len(labels) - 1
             d.p(f"{label}\t........................................................", tabs=[2.5],
-                after=0 if last else 28, keep_next=not last)
+                after=0 if last else 22, keep_next=not last)
     return d.save(path)
 
 

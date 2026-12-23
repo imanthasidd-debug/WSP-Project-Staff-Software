@@ -39,9 +39,7 @@ def test_every_letter_is_laid_out(app, tmp_path):
     for t in letters.LETTER_TYPES:
         src = letters.builtin_template(t, str(tmp_path))
         n = docx_pdf.render(src, str(tmp_path / "out.pdf"))
-        assert 1 <= n <= 2, t
-    assert docx_pdf.render(letters.builtin_template("Gratuity particulars", str(tmp_path)),
-                           str(tmp_path / "out.pdf")) == 2        # a form of two pages
+        assert n == (2 if t in ("Appointment letter", "Gratuity particulars") else 1), t       # as in the office
 
 
 def test_letters_and_numbers_keep_their_own_fonts():
@@ -84,6 +82,43 @@ def test_tab_stops_count_from_the_margin(app, tmp_path):
     stops = lay._stops(lay.st.paragraph(p._p.pPr)[0], 0.0, 0.0, 9000 * docx_pdf.TW)
     at = lay._tab_to(stops, 100.0, atoms[::-1])
     assert abs(at + atoms[1].w - Cm(10).twips * docx_pdf.TW) < 2
+
+
+def test_bold_letters_of_a_font_in_one_file_with_the_regular_ones(app, tmp_path, monkeypatch):
+    """Windows 11: the PDF writer mixes up the styles of Nirmala UI, so bold words are drawn as shapes."""
+    from PySide6.QtGui import QImage, QPainter
+
+    from wspstaff import docx_pdf
+    doc = Document()
+    lay, _w = _layout(app, doc, tmp_path)
+    p = doc.add_paragraph("")
+    r = p.add_run("ව්‍යාපෘති අධ්‍යක්ෂ - Project ")
+    r.bold = r.font.cs_bold = True
+    p.add_run("ව්‍යාපෘති")
+    b, = lay.paragraph(p._p, 9000 * docx_pdf.TW, doc.part)
+
+    def ink(mixed):
+        monkeypatch.setattr(docx_pdf, "mixed_up", lambda fam, bold, italic, si: mixed and (bold or italic))
+        img = QImage(4000, 400, QImage.Format_Grayscale8)
+        img.setDotsPerMeterX(round(docx_pdf.DPI / 0.0254))
+        img.setDotsPerMeterY(round(docx_pdf.DPI / 0.0254))
+        img.fill(255)
+        painter = QPainter(img)
+        b.pieces[0].draw(painter, 50.0, 50.0)
+        painter.end()
+        return {(x, y) for y in range(0, 400, 2) for x in range(0, 4000, 2) if img.pixelColor(x, y).lightness() < 128}
+
+    text, shapes = ink(False), ink(True)
+    assert len(text) > 5000 and len(text ^ shapes) < len(text) * 0.1           # the same letters in the same place
+
+    # in the PDF: fewer fonts, as the bold words are drawings
+    doc.save(tmp_path / "in.docx")
+    fonts = []
+    for mixed in (False, True):
+        ink(mixed)
+        docx_pdf.render(str(tmp_path / "in.docx"), str(tmp_path / "o.pdf"))
+        fonts.append((tmp_path / "o.pdf").read_bytes().count(b"/Type /FontDescriptor"))
+    assert fonts == [3, 1]
 
 
 def test_pages_breaks_and_lines_that_belong_together(draw):
