@@ -40,29 +40,39 @@ def _heights(family: str) -> str:
             f"Word {up * 100:.1f} above, {down * 100:.1f} below")
 
 
-def main(folder: str) -> int:
-    from PySide6.QtGui import QFontInfo, QFont
-    from PySide6.QtWidgets import QApplication
-    app = QApplication.instance() or QApplication([])
+PAGES = {"Appointment letter": 2, "Contract extension letter": 1, "Service certificate": 1,
+         "End of service letter": 1, "Release letter": 1, "Gratuity particulars": 2}         # as in the office
+
+
+def make(folder: str) -> dict:
+    """Makes the PDFs in the folder; returns {letter: number of pages}."""
     from wspstaff import docx_pdf, letters, pccheck
     os.makedirs(folder, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="wspstaff_pdfcheck_") as tmp:
+        jobs = [(t, letters.fill(letters.builtin_template(t, tmp), os.path.join(tmp, f"out {t}.docx"), VALUES))
+                for t in letters.LETTER_TYPES]
+        jobs.append(("Sinhala check page", pccheck.check_page(tmp)))
+        return {name: docx_pdf.render(path, os.path.join(folder, name + ".pdf")) for name, path in jobs}
+
+
+def main(folder: str) -> int:
+    from PySide6.QtGui import QFont, QFontInfo
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from wspstaff import docx_pdf, pccheck
     lines = [pccheck.report_text(), ""]
     for fam in ("Nirmala UI", "Calibri", "Times New Roman", "Arial Black"):
         lines.append(f"{fam} → {QFontInfo(QFont(fam)).family()}")
         lines.append("    " + _heights(fam))
         if docx_pdf.mixed_up(fam, True, False, fam == "Nirmala UI"):
             lines.append("    bold words are drawn as shapes (one file for all styles)")
-    with tempfile.TemporaryDirectory(prefix="wspstaff_pdfcheck_") as tmp:
-        jobs = [(t, letters.fill(letters.builtin_template(t, tmp), os.path.join(tmp, f"out {t}.docx"), VALUES))
-                for t in letters.LETTER_TYPES]
-        jobs.append(("Sinhala check page", pccheck.check_page(tmp)))
-        for name, path in jobs:
-            pages = docx_pdf.render(path, os.path.join(folder, name + ".pdf"))
-            lines.append(f"{name}: {pages} page(s)")
+    pages = make(folder)
+    wrong = [t for t, n in PAGES.items() if pages.get(t) != n]
+    lines += [f"{t}: {n} page(s)" + (f" – must be {PAGES[t]}" if t in wrong else "") for t, n in pages.items()]
     with open(os.path.join(folder, "report.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     del app
-    return 0
+    return 1 if wrong else 0
 
 
 if __name__ == "__main__":
