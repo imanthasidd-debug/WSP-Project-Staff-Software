@@ -353,7 +353,7 @@ def letterhead(d: _Doc):
     """Water Supply Projects Division letter head: WSP logo, Sinhala / English names, NWSDB seal, contacts.
     Its wording (keys "head.*") is the same in every letter printed on it."""
     start = 0.9                                       # cm from the paper edge, as in the printed letter head
-    t = d.table([5.4, 11.0, 3.6], indent=-(d.left - start))
+    t = d.table([5.4, 11.5, 3.1], indent=-(d.left - start))
     logo, mid, seal = t.rows[0].cells
     for c in (logo, mid, seal):
         c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
@@ -363,7 +363,7 @@ def letterhead(d: _Doc):
     d.p((w("head.division_en", "Letter head: division (English)", "Water Supply Projects Division"),
          {"font": "Arial Black", "size": 14}), cell=mid, align=CENTER, after=2)
     d.p((w("head.board_si", "Letter head: board (Sinhala)", "ජාතික ජල සම්පාදන හා ජලාපවහන මණ්ඩලය"),
-         {"bold": True, "size": 13.5}), cell=mid, align=CENTER)
+         {"bold": True, "size": 12}), cell=mid, align=CENTER)
     d.p((w("head.board_en", "Letter head: board (English)", "NATIONAL WATER SUPPLY & DRAINAGE BOARD"),
          {"font": TNR, "bold": True, "size": 11}), cell=mid, align=CENTER, after=2)
     d.p(*_by_script(w("head.address", "Letter head: address", "ගාලු පාර, රත්මලාන. Galle Road, Ratmalana."),
