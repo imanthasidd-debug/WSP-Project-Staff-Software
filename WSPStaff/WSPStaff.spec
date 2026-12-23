@@ -39,7 +39,7 @@ a = Analysis(
            (os.path.join(os.path.dirname(docx.__file__), "parts", "__init__.py"), "docx/parts")]
     + collect_data_files("docx"),
     hiddenimports=["docx", "lxml.etree", "lxml._elementpath", "comtypes", "comtypes.client", "comtypes.client.dynamic",
-                   "wspstaff.wording_dialog"],
+                   "wspstaff.wording_dialog", "wspstaff.docx_pdf", "wspstaff.pccheck"],
     excludes=EXCLUDES,
     noarchive=False,
 )

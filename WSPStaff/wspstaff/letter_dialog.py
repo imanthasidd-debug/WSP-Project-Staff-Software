@@ -478,7 +478,7 @@ class LetterDialog(AppDialog):
         except Exception as e:  # noqa: BLE001
             error(self, "Preview failed", e)
             return
-        open_file(self, path)
+        pdf.open_word(self, path)
 
     def _render_pdf(self, pdf_path=None) -> str | None:
         """The filled-in letter as a PDF (in a new preview folder each time, so an open preview never blocks it)."""
@@ -596,7 +596,7 @@ class LetterDialog(AppDialog):
                     info(self, "Extension request", f"The letter was issued, but request {x['ref_no']} could not be "
                          f"marked as 'Letter issued':<br>{e}", kind="warning")
         if doc:
-            open_file(self, doc["path"])
+            pdf.show_issued(self, doc["path"])
         self.main.toast(f"Letter {no} issued and saved to {emp.get('name')}'s documents")
         self.accept()
 

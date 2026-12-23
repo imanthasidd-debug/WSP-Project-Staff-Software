@@ -341,12 +341,9 @@ class WordingDialog(AppDialog):
         except Exception as e:  # noqa: BLE001
             error(self, "Preview failed", e)
             return
-        if pdf.engines():
-            out = pdf.make_pdf(self, src, os.path.splitext(src)[0] + ".pdf", what=f"the {t.lower()}")
-            if out:
-                open_file(self, out)
-        else:
-            open_file(self, src)
+        out = pdf.make_pdf(self, src, os.path.splitext(src)[0] + ".pdf", what=f"the {t.lower()}")
+        if out:
+            open_file(self, out)
 
     def _copy_all(self):
         t = self.f_type.currentData()

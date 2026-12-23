@@ -171,18 +171,21 @@ def run_selftest(report: str | None = None) -> int:
         db.save_letter_wording({"rel.reference": None})
 
     def letters_as_pdf():
-        from . import letters, pdf
+        from . import docx_pdf, letters, pccheck, pdf
         if sys.platform == "win32":
             import importlib
             importlib.import_module("comtypes.client")  # Word is driven through it: it must be in the program
-        if not pdf.engines():
-            return                                      # no Word or LibreOffice on this PC: nothing more to try
-        out = os.path.join(tmp, "out Service certificate.docx")
-        if not os.path.exists(out):
-            out = letters.fill(letters.builtin_template("Service certificate", tmp), out, {})
-        made = pdf.to_pdf(out, os.path.join(tmp, "letter.pdf"))
-        with open(made, "rb") as f:
-            assert f.read(5) == b"%PDF-", "the PDF is not a PDF"
+            assert docx_pdf.sinhala_font(), "no Sinhala font on this PC"
+        # every letter is made into a PDF by the program itself, without Word
+        for t in letters.LETTER_TYPES:
+            out = os.path.join(tmp, f"out {t}.docx")
+            if not os.path.exists(out):
+                out = letters.fill(letters.builtin_template(t, tmp), out, {})
+            made = pdf.to_pdf(out, os.path.join(tmp, "letter.pdf"), "builtin")
+            with open(made, "rb") as f:
+                assert f.read(5) == b"%PDF-", f"the PDF of the {t} is not a PDF"
+        docx_pdf.render(pccheck.check_page(tmp), os.path.join(tmp, "check.pdf"))
+        pdf.to_pdf(out, os.path.join(tmp, "letter.pdf"))        # and with what this PC uses
 
     def circular_texts():
         from . import circulars

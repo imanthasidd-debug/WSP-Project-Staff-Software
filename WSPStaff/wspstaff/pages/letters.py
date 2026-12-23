@@ -206,9 +206,10 @@ class LettersPage(Page):
         return r, doc
 
     def _open_letter(self):
+        from .. import pdf
         r, doc = self._letter_doc()
         if doc:
-            open_file(self, doc["path"])
+            pdf.open_word(self, doc["path"])
 
     def _letter_pdf(self, save=False):
         from .. import pdf

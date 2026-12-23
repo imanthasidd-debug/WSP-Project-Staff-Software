@@ -882,8 +882,8 @@ class EmployeeDialog(AppDialog):
             pdf_mod.view_or_save(self, doc["path"], save, what=f"letter {row.get('letter_no') or ''}".strip(),
                                  main=self.main)
         elif doc:
-            from .dialogs import open_file
-            open_file(self, doc["path"])
+            from . import pdf as pdf_mod
+            pdf_mod.open_word(self, doc["path"])
         else:
             info(self, "Letter", "The Word file of this letter is no longer in the documents.", kind="warning")
 

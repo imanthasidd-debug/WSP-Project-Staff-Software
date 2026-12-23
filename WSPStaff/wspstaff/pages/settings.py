@@ -9,8 +9,8 @@ import shutil
 from datetime import datetime
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox,
+from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
 from .. import backup, letters, logic, runtime, theme
@@ -45,6 +45,7 @@ class SettingsPage(Page):
         self._letters_tab()
         self._users_tab()
         self._audit_tab()
+        self._pc_tab()
         self._about_tab()
 
     # ================================================================== data
@@ -554,6 +555,77 @@ class SettingsPage(Page):
     def _audit_filter(self, *_):
         show = self.a_views.isChecked()
         self.audit.proxy.set_predicate(lambda r: show or r.get("action") != "Viewed")
+
+    # ================================================================== this PC
+    def _pc_tab(self):
+        outer, _sa, _b, lay = scroll_page(margins=(0, 12, 8, 8))
+        c = Card("Sinhala letters on this PC", "Whether Sinhala prints correctly depends on the PC: on its version of "
+                 "Word and on its Sinhala font. The settings on this page are for this PC only.")
+        self.pc_lbl = QLabel()
+        self.pc_lbl.setWordWrap(True)
+        self.pc_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.pc_lbl.setStyleSheet("background: transparent;")
+        c.lay.addWidget(self.pc_lbl)
+        g = FormGrid(1)
+        self.pc_engine = g.add("Make PDFs with", QComboBox(), tip="Automatic: Microsoft Word 2013 or later where the PC "
+                               "has it, otherwise the program itself. If the Sinhala in a PDF is wrong on this PC, "
+                               "choose “The program itself”.")
+        for key, text in (("auto", "Automatic (recommended)"), ("builtin", "The program itself (no Word needed)"),
+                          ("word", "Microsoft Word"), ("libreoffice", "LibreOffice")):
+            self.pc_engine.addItem(text, key)
+        self.pc_engine.activated.connect(self._pc_engine_chosen)
+        c.lay.addLayout(g)
+        note = label("Test it: the check page has phrases of the letters beside a picture of how they must look. Open it "
+                     "as a PDF, and in Word when letters are printed from Word on this PC.", "Muted")
+        c.lay.addWidget(note)
+        row = QHBoxLayout()
+        for text, icon, slot, main in (("Check page as PDF", "view", lambda: self._pc_check(True), True),
+                                       ("Check page in Word", "doc", lambda: self._pc_check(False), False),
+                                       ("Copy these details", "copy", self._pc_copy, False)):
+            b = icon_button(text, icon, primary=main)
+            b.clicked.connect(lambda _=False, s=slot: s())
+            row.addWidget(b)
+        row.addStretch(1)
+        c.lay.addLayout(row)
+        lay.addWidget(c)
+        lay.addStretch(1)
+        self.pc_idx = self.tabs.addTab(outer, "This PC")
+        self.tabs.currentChanged.connect(lambda i: i == self.pc_idx and self._show_pc())
+
+    def _show_pc(self):
+        from .. import pccheck, pdf
+        self.pc_engine.setCurrentIndex(max(0, self.pc_engine.findData(pdf.engine_choice())))
+        mark = {True: (theme.SUCCESS, "✓"), False: (theme.DANGER, "⚠"), None: (theme.FAINT, "•")}
+        self.pc_lbl.setText("<table cellpadding='3'>" + "".join(
+            f"<tr><td style='color:{mark[good][0]}'><b>{mark[good][1]}</b></td><td><b>{what}</b></td>"
+            f"<td>{html.escape(found)}</td></tr>" for what, found, good in pccheck.report()) + "</table>")
+
+    def _pc_engine_chosen(self, _i):
+        from .. import pdf
+        key = self.pc_engine.currentData()
+        pdf.set_engine_choice(key)
+        if key != "auto" and pdf.engines()[0] != key:
+            pdf.set_engine_choice("auto")
+            info(self, "PDFs on this PC", f"{self.pc_engine.currentText()} is not installed on this PC.", kind="warning")
+        self._show_pc()
+
+    def _pc_check(self, as_pdf):
+        from .. import pccheck, pdf
+        from ..dialogs import open_file
+        try:
+            path = pccheck.check_page(pdf.preview_dir())
+        except Exception as e:  # noqa: BLE001
+            error(self, "The check page could not be made", e)
+            return
+        if as_pdf:
+            pdf.view_or_save(self, path)
+        else:
+            open_file(self, path)
+
+    def _pc_copy(self):
+        from .. import pccheck
+        QGuiApplication.clipboard().setText(pccheck.report_text())
+        self.main.toast("Copied – paste it into a message")
 
     # ================================================================== about
     def _about_tab(self):

@@ -54,6 +54,20 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
+      - name: Letters as PDF with the fonts of Windows
+        env:
+          QT_QPA_PLATFORM: windows
+        run: |
+          python tools/pdf_check.py (Join-Path $env:RUNNER_TEMP "letters-pdf")
+          if ($LASTEXITCODE -ne 0) { throw "Letters as PDF: exit code $LASTEXITCODE" }
+
+      - name: Keep the letters (fictitious staff) to look at
+        uses: actions/upload-artifact@v5
+        with:
+          name: letters-pdf
+          path: ${{ runner.temp }}/letters-pdf
+          retention-days: 3
+
       - name: Install Inno Setup if missing
         run: |
           $found = @("$env:LOCALAPPDATA\Programs", ${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ } |
