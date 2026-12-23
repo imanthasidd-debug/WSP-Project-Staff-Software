@@ -720,4 +720,6 @@ class SettingsPage(Page):
             f"For the {theme.ORG_NAME} – Water Supply Projects: project staff records, contract extensions with "
             "recommendation and approval by authority level, Cabinet decisions, MSD / DMS circulars, letters and "
             f"notifications.<br><br><b>Database:</b> {db.path}<br><b>Program data and log:</b> {runtime.data_dir()}"
-            f"<br><b>Signed in:</b> {m.user_name()} (Level {lvl})")
+            f"<br><b>Signed in:</b> {m.user_name()} (Level {lvl})"
+            "<br><b>Keys:</b> Ctrl+F search · Ctrl+N new · Ctrl+S save in a window · Enter open the selected row · "
+            "Esc close · F5 refresh · Ctrl+1 to Ctrl+8 the pages on the left")

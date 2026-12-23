@@ -11,7 +11,7 @@ APP_ID = "NWSDB.WSPStaff.1"           # Windows AppUserModelID – must match in
 APP_TAGLINE = "Project staff, contract extensions and approvals"
 ORG_NAME = "National Water Supply & Drainage Board"
 ORG_SHORT = "NWSDB"
-VERSION = "1.3.5"
+VERSION = "1.4.0"
 # shown in Data & Settings → About only
 CREDITS = ("Developed by Eng. Imantha Dilshan as advised by the Deputy General Manager (DC), "
            "Eng. Lasantha Rupasinghe.")
@@ -314,6 +314,8 @@ QPushButton#Danger {{ color: {DANGER}; border-color: {rgba(DANGER, 0.45)}; }}
 QPushButton#Danger:hover {{ background: {rgba(DANGER, 0.08)}; border-color: {DANGER}; }}
 QPushButton#DangerSolid {{ background: {DANGER}; color: white; border: none; font-weight: 600; }}
 QPushButton#DangerSolid:hover {{ background: #B91C1C; }}
+QPushButton#Danger:disabled {{ color: {rgba(DANGER, 0.38)}; border-color: {rgba(DANGER, 0.16)}; }}
+QPushButton#DangerSolid:disabled {{ background: {rgba(DANGER, 0.35)}; }}
 QPushButton#Link {{ background: transparent; border: none; color: {g['LINK']}; padding: 2px 4px; }}
 QPushButton#Link:hover {{ text-decoration: underline; }}
 QPushButton#Ghost {{ background: transparent; border: 1px solid transparent; }}

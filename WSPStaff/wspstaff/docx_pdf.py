@@ -11,15 +11,17 @@ Word, text boxes, columns, fields …) raises Unsupported, and Word or LibreOffi
 """
 from __future__ import annotations
 
+import functools
 import os
 import re
+import struct
 from dataclasses import dataclass, field, replace
 
 from docx import Document
 from docx.oxml.ns import qn
 from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSizeF, Qt, QTextBoundaryFinder
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter,
-                           QPdfWriter, QPen)
+                           QPdfWriter, QPen, QRawFont)
 
 DPI = 1200
 TW = DPI / 1440                 # one twip (1/20 point) in device units
@@ -80,6 +82,26 @@ def sinhala_font() -> str | None:
             return f
     more = QFontDatabase.families(QFontDatabase.Sinhala)
     return more[0] if more else None
+
+
+@functools.lru_cache(maxsize=64)
+def line_heights(family: str, bold: bool, italic: bool) -> tuple[float, float] | None:
+    """Height of a line above and below its base line, for a letter size of 1, by the rule of Word: the Windows
+    ascent and descent in the font's own tables, and the font's line gap above them. (Qt takes other numbers of
+    the font on some PCs, and the pages would end in other places than in Word.)"""
+    f = QFont(family)
+    f.setPixelSize(100)
+    f.setBold(bold)
+    f.setItalic(italic)
+    raw = QRawFont.fromFont(f)
+    os2, hhea, em = bytes(raw.fontTable("OS/2")), bytes(raw.fontTable("hhea")), raw.unitsPerEm()
+    if len(os2) < 78 or len(hhea) < 10 or not em:
+        return None
+    asc, desc, gap = struct.unpack(">hhh", hhea[4:10])
+    up, down = struct.unpack(">HH", os2[74:78])
+    if not up + down:
+        return None
+    return (up + max(0, gap - (up + down - (asc - desc)))) / em, down / em
 
 
 # ------------------------------------------------------------------------------------------- styles
@@ -297,6 +319,7 @@ class _Layout:
         mode = [_get(c, "val") for c in s.iter(qn("w:compatSetting")) if _get(c, "name") == "compatibilityMode"]
         self.old_tables = not mode or int(mode[0] or 0) < 15        # the text, not the border, starts at the margin
         self._fonts: dict = {}
+        self._tall: dict = {}
 
     # ---------------------------------------------------------------- fonts
     def font(self, r: dict, sinhala: bool) -> QFont:
@@ -320,7 +343,10 @@ class _Layout:
                bool(r.get("iCs" if sinhala else "i")))
         if key not in self._fonts:
             f = self.font(r, sinhala)
-            self._fonts[key] = f, QFontMetricsF(f, self.device)
+            fm = QFontMetricsF(f, self.device)
+            self._fonts[key] = f, fm
+            t, size = line_heights(f.family(), f.bold(), f.italic()), f.pointSizeF() * PT
+            self._tall[id(fm)] = (t[0] * size, t[1] * size) if t else (fm.ascent() + fm.leading(), fm.descent())
         return self._fonts[key]
 
     @staticmethod
@@ -422,7 +448,7 @@ class _Layout:
         total = sum(w for _i, w, _h in pics)
         x = left + {"center": (avail - total) / 2, "right": avail - total}.get(ps.get("jc"), 0.0)
         h = max(h for _i, _w, h in pics)
-        low = self.metrics(mark, False)[1].descent()
+        low = self._tall[id(self.metrics(mark, False)[1])][1]
 
         def draw(painter, x0, y0):
             at = x0 + x
@@ -571,9 +597,8 @@ class _Layout:
         return h, h - down
 
     def _line(self, line, ps, mark_fm, x0, limit, kind) -> _Piece:
-        fms = {id(a.fm): a.fm for _x, a in line} or {0: mark_fm}
-        h, base = self._line_height(ps, max(f.ascent() + f.leading() for f in fms.values()),
-                                    max(f.descent() for f in fms.values()))
+        tall = [self._tall[i] for i in {id(a.fm) for _x, a in line} or {id(mark_fm)}]
+        h, base = self._line_height(ps, max(up for up, _d in tall), max(down for _u, down in tall))
         while line and line[-1][1].kind in ("space", "br"):          # blanks at the end take no room
             line = line[:-1]
         if not line:

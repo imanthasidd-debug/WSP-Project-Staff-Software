@@ -17,8 +17,9 @@ the contract staff of water supply projects:
 - **Letters.** The office's appointment letter, contract extension letter, certificate of service, end of service
   letter, release letter and gratuity particulars form are built in, worded exactly as the office's own letters, in
   Sinhala or English as the office issues them, on the WSP / NWSDB letter head. The program does not translate:
-  Sinhala names and designations are typed by the office. Every letter can be previewed or saved as a PDF. Letters
-  are numbered and kept in a register; a letter issued by mistake can be deleted.
+  Sinhala names and designations are typed by the office. Every letter can be previewed or saved as a PDF, also on
+  PCs without Word or with an old one. Letters are numbered and kept in a register; a letter issued by mistake can
+  be deleted.
 - **New appointments.** Entered with the first contract period, then the appointment letter.
 - **Notifications.** Requests waiting for you, contracts expiring, the age limit, projects closing, and new
   Cabinet decisions or circulars.

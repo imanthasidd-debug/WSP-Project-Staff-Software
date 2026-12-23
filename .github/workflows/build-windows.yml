@@ -49,11 +49,6 @@ jobs:
       - name: Check the code (pyflakes)
         run: python -m pyflakes main.py wspstaff tests tools
 
-      - name: Unit tests
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -q
-
       - name: Letters as PDF with the fonts of Windows
         env:
           QT_QPA_PLATFORM: windows
@@ -67,6 +62,11 @@ jobs:
           name: letters-pdf
           path: ${{ runner.temp }}/letters-pdf
           retention-days: 3
+
+      - name: Unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
 
       - name: Install Inno Setup if missing
         run: |

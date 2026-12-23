@@ -32,8 +32,9 @@ and dark mode.
 3. Windows may show **"Windows protected your PC"**. This appears because the build is not code-signed yet.
    Click **More info → Run anyway**. NWSDB IT can remove this message by signing the build (section 12).
 
-Requirements: Windows 10 or 11, 64-bit. Microsoft Word, or another program that opens `.docx` files, is needed to
-print letters.
+Requirements: Windows 10 or 11, 64-bit. Microsoft Word is **not** needed for letters: the program makes them into
+PDFs itself, and they can be printed from the PDF. To change a letter in Word, use **Word 2013 or later**; Word
+2010 and older do not show Sinhala correctly (see *Sinhala on every PC* in section 7).
 
 **IT deployment.** A silent install does not start the program:
 ```
@@ -123,10 +124,13 @@ The start page lists what needs doing now, with the buttons to do it:
 - **Waiting for your action** – extension requests at your step, and your drafts and returned requests.
 - **Letters to issue** – approved extensions; staff who have left (end of service letter, then release letter, and
   the gratuity form when they have five or more completed years); new appointments without an appointment letter.
-  **Not needed** removes a line that does not apply.
+  **Not needed** removes a line that does not apply. After a letter is issued from this list, the program offers
+  the next one.
 - **Contracts ending – extension not started** – select one or several and click **Prepare extension**.
   **Not extending** removes staff who are leaving.
-- **Records to complete** – missing NIC, dates, Sinhala text and the like.
+- **Records to complete** – missing NIC, dates, Sinhala text and the like. It also lists staff whose *Present
+  salary* is lower than the salary of the extended contract now in force, because letters use the present salary.
+  The program does not change a salary by itself.
 - **Coming up** – staff near the age limit and projects near their closing date.
 
 Type a name, Employee No. or NIC in the box at the top to open a staff member's record.
@@ -162,19 +166,25 @@ are hidden when the menu is narrowed.
   work place, Sinhala designation and the like) list the earlier answers that contain what you type **under** the
   box; click one to use it. They never fill in or select text while you type, so a typing program's Backspace
   removes its own letter. Sinhala is shown in Nirmala UI, the Sinhala font of the letters.
+- **Keys.** Ctrl+F search, Ctrl+N new, Ctrl+S save in a window, Enter open the selected row, Esc close, F5 refresh,
+  Ctrl+1 to Ctrl+8 the pages on the left.
 - **Small screens.** The tool bars wrap onto a second line rather than widening the window, so the program fits
   a laptop screen.
 
 ### Nothing you type is lost
 
-- **Letters and staff records are kept as you type.** A few seconds after you type in the letter window or a staff
-  record, what you typed is saved as a draft in the database. If the window is closed, the program stops or the PC
+- **Letters, staff records and extension requests are kept as you type.** A few seconds after you type in one of
+  these windows, what you typed is saved as a draft in the database. If the window is closed, the program stops or the PC
   switches off, nothing is lost: open the same letter for the same staff member (or the same record) again, or
   click it under **Unfinished work** on My work, and the program asks **Put it back?**. The draft is removed when
   the letter is issued or the record is saved. Each officer sees only their own drafts.
 - **Closing a letter that was not issued** asks: **Keep working**, **Discard what I typed** or
   **Close – keep the draft**.
 - **Closing a staff record with changes not saved** asks whether to save them first.
+- **Two officers in the same record.** When another officer changed or deleted a record while you had it open, the
+  program says so and does not write over their work.
+- **One change is saved whole or not at all.** If the PC or the network fails in the middle of a change (for example
+  approving a request), the database is left as it was before it.
 - **Every other window** (users, contracts, cadre, document details, Sinhala details, letter formats, several
   extensions at once) asks **Close without saving?** when something was typed and not saved.
 - **Data & Settings.** The rules and the letter head and signature are not reset while you are changing them,
@@ -265,6 +275,8 @@ A Project Director with their own sign-in can also enter the request themselves 
    or return it with remarks.
 4. The **Approving Officer** approves, rejects or returns it. They may approve a shorter period.
    - On approval, the new period is added to the staff member's contract history.
+   - The request is decided as it is on the screen: if someone changed it meanwhile, the program shows the change
+     first.
 5. Prepare the **extension letter** from the request. The program numbers it, saves a copy in the staff member's
    documents and marks the request *Letter issued*.
 
@@ -315,7 +327,7 @@ Until a staff member is chosen, only **Staff member** is marked. After that:
 Boxes marked *(optional)* may stay empty. If you issue the letter with an amber box empty, the program asks first,
 because an empty box prints as "……………………"; choose **Fill them in** to go back to the first one.
 Check the letter with one of these buttons:
-- **Preview PDF** shows the filled-in letter as a PDF, exactly as it will print.
+- **Preview PDF** shows the filled-in letter as a PDF, to check it or print it.
 - **Save as PDF…** saves that PDF, for example to e-mail it.
 - **Open in Word** opens the filled-in letter in Word, for a one-off change.
 
@@ -357,8 +369,23 @@ the deletion in the history. A deleted extension letter puts its request back to
 letter can be issued. The number of a deleted letter is not given to the next letter (it may have been sent);
 type it in **Letter No.** to use it again for the corrected letter.
 
-The PDF is made by **Microsoft Word** on the PC, so it looks the same as the letter printed from Word. Where Word is
-not installed, LibreOffice is used if it is. With neither, use **Open in Word** and save the PDF from Word.
+### Sinhala on every PC
+
+Word 2010 and older can put Sinhala vowel signs in the wrong place, on the screen, on paper and in a PDF, although
+the letter itself is correct. The program therefore chooses how to make the PDF on each PC:
+- **Word 2013 or later:** Word makes the PDF.
+- **An older Word, or no Word:** the program makes the PDF itself. This does not depend on Office.
+- An **uploaded format** with something the program cannot lay out (for example automatic numbering) is made by
+  LibreOffice if it is installed, otherwise by Word; the program warns when only an old Word is left.
+
+On a PC with an old Word or none, an issued letter opens as a PDF: **print it from the PDF**. When you open a Sinhala
+letter in an old Word, the program warns you first and offers the PDF.
+
+**Data & Settings → This PC** shows the PC's Word version and Sinhala font, and what makes the PDFs. There:
+- **Make PDFs with** changes the choice for this PC only (*Automatic* is recommended);
+- **Check page as PDF** and **Check page in Word** open a page with Sinhala phrases beside a picture of how they
+  must look. If the two sides differ, letters do not come out correctly that way on this PC;
+- **Copy these details** copies the PC's details, to send to whoever looks after the program.
 
 Typing is kept to a minimum in the letter window:
 - dates have a **calendar button** at the right of the box;
@@ -414,8 +441,7 @@ Change the wording…** (level 4 or above).
 4. Changed parts are marked with **●**. The program warns, in orange, when a field of the original wording is no
    longer in the text, when a field is not one it fills (check the spelling: such a field becomes a box to fill in
    when the letter is issued), or when braces do not make a field.
-5. **Preview…** shows the format with your wording as a PDF (where the PC cannot make a PDF, it opens the Word
-   file). **Copy all text** copies the wording of the letter, for checking with another tool. **Put back all…**
+5. **Preview…** shows the format with your wording as a PDF. **Copy all text** copies the wording of the letter, for checking with another tool. **Put back all…**
    brings back the program's own wording in all the changed parts of the letter (not the letter head).
 6. Click **Save**. Letters issued from then on, on every PC sharing the database, use the new wording; letters
    already issued do not change. The change is written in the audit log, and the wording is in the database, so
@@ -592,9 +618,11 @@ The build then:
 - installs it silently, self-tests the installed copy and uninstalls it
 - types Sinhala into the program's boxes the way the Windows Sinhala keyboards and Sinhala typing programs do, and
   compares the result with a plain Windows text box (`tools/typing_check.py`, artifact **typing-check**)
+- makes every letter, with fictitious staff, into a PDF without Word, to look at (`tools/pdf_check.py`, artifact
+  **letters-pdf**)
 
 The installer and its SHA-256 checksum are under **Actions → the run → Artifacts → WSP-Project-Staff-Setup**.
-Artifacts are kept for 30 days.
+Artifacts are kept for 3 days, to save storage.
 
 For a download link that does not expire, publish a release on GitHub (**Releases → Draft a new release**). Its tag
 must be `v` followed by the program version, for example `v1.0.0` for `VERSION = "1.0.0"`. Publishing the release

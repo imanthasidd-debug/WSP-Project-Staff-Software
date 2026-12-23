@@ -27,7 +27,7 @@ PAGES = [  # key, label, icon, subtitle, section
     ("extensions", "Contract Extensions", "contract", "Prepare, recommend, approve and issue contract extensions", "STAFF"),
     ("projects", "Projects & Cadre", "project", "Cost centres, project periods, Cabinet decisions and approved cadre", "STAFF"),
     ("library", "Approvals & Circulars", "library", "Cabinet decisions, circulars, and the searchable text of key circulars", "STAFF"),
-    ("letters", "Letters", "mail", "Appointment, extension, service, foreign travel and other letters – register and formats", "STAFF"),
+    ("letters", "Letters", "mail", "Appointment, extension, service, release and gratuity letters – register and formats", "STAFF"),
     ("reports", "Reports", "report", "Excel schedules and Word letters for management and audit", "DATA"),
     ("settings", "Data & Settings", "settings", "Import, database, backups, rules, letters, users and audit log", "DATA"),
 ]
@@ -460,6 +460,7 @@ class MainWindow(QMainWindow):
         latest_ext = {}
         for x in sorted(exts, key=lambda x: x["id"]):
             latest_ext[x["employee_id"]] = x
+        paid, see_pay = self.db.contract_salaries(today), self.can("view_personal")
         enriched = []
         for e in emps:
             r = logic.enrich(e, today, self.rules, self.projects, dup_nic, dup_no)
@@ -468,6 +469,11 @@ class MainWindow(QMainWindow):
             r["_ext"] = x["status"] if x else ""
             r["_ext_id"] = x["id"] if x else None
             r["_muted"] = r["_state"] == "Not active"
+            pay = paid.get(e["id"])
+            if pay and pay > (e.get("current_salary") or e.get("salary") or 0) + 0.005 and not r["_muted"]:
+                # letters and the gratuity form use the present salary of the record
+                r["_issues"] = [*(r.get("_issues") or []), "Present salary is not updated"
+                                + (f" (extended contract: Rs. {logic.fmt_money(pay)})" if see_pay else "")]
             enriched.append(r)
         self.employees_all = [e for e in enriched if self.in_scope(e.get("project_id"))]
         self.emp_by_id = {e["id"]: e for e in enriched}

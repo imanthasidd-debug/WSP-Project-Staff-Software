@@ -120,6 +120,9 @@ class AppDialog(QDialog):
             b.setObjectName({"primary": "Primary", "danger": "Danger", "dangersolid": "DangerSolid"}.get(kind, ""))
             b.setCursor(Qt.PointingHandCursor)
         b.setMinimumWidth(96)
+        if text in ("Save", "Save draft"):
+            b.setShortcut("Ctrl+S")
+            b.setToolTip(f"{text} (Ctrl+S)")
         if slot:
             b.clicked.connect(slot)
         (self.footer_left if left else self.footer).addWidget(b)

@@ -27,6 +27,19 @@ VALUES = {
 }
 
 
+def _heights(family: str) -> str:
+    """The line height of the font by Qt, and by Word's rule (used for the letters), for a letter size of 100."""
+    from PySide6.QtGui import QFont, QFontMetricsF
+
+    from wspstaff import docx_pdf
+    f = QFont(family)
+    f.setPixelSize(1000)
+    m = QFontMetricsF(f)
+    up, down = docx_pdf.line_heights(family, False, False) or (0, 0)
+    return (f"Qt {m.ascent() / 10:.1f} + {m.leading() / 10:.1f} above, {m.descent() / 10:.1f} below; "
+            f"Word {up * 100:.1f} above, {down * 100:.1f} below")
+
+
 def main(folder: str) -> int:
     from PySide6.QtGui import QFontInfo, QFont
     from PySide6.QtWidgets import QApplication
@@ -36,6 +49,7 @@ def main(folder: str) -> int:
     lines = [pccheck.report_text(), ""]
     for fam in ("Nirmala UI", "Calibri", "Times New Roman", "Arial Black"):
         lines.append(f"{fam} → {QFontInfo(QFont(fam)).family()}")
+        lines.append("    " + _heights(fam))
     with tempfile.TemporaryDirectory(prefix="wspstaff_pdfcheck_") as tmp:
         jobs = [(t, letters.fill(letters.builtin_template(t, tmp), os.path.join(tmp, f"out {t}.docx"), VALUES))
                 for t in letters.LETTER_TYPES]

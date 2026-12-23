@@ -463,9 +463,19 @@ class WorkPage(QWidget):
             self.main.reload()
 
     def _letter(self):
+        """The letter, then – when it was issued – the next one on the list, if the officer wants."""
         r = self._one(self.s_letters)
-        if r:
-            self.main.open_letter(r["employee_id"], r["_letter"], r.get("extension_id"))
+        while r:
+            at = [x["_key"] for x in self.s_letters.table.visible_rows()].index(r["_key"])
+            done = self.main.open_letter(r["employee_id"], r["_letter"], r.get("extension_id"))
+            self.refresh()
+            rows = self.s_letters.table.visible_rows()
+            if not done or not rows:
+                return
+            r = rows[min(at, len(rows) - 1)]
+            if not ask(self, "Next letter", f"Letter <b>{done['letter_no']}</b> was issued.<br><br>{len(rows)} more on the "
+                       f"list. Next: <b>{r['_letter']}</b> – {r['_name']}.", yes="Open the next letter", no="Not now"):
+                return
 
     def _extend(self):
         rows = self.s_ending.selected()

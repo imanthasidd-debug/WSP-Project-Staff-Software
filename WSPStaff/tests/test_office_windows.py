@@ -361,3 +361,51 @@ def test_deciding_queue_leaves_out_own_requests(app, db, staff):
         w.rebuilding = True
         w.close()
     assert json.loads(db.get_meta("work_not_needed") or "[]") == []
+
+
+# ---------------------------------------------------------------------- everyday comfort
+def test_letters_of_the_list_one_after_another(app, win, db, staff, ask_box, monkeypatch):
+    for n in ("H", "K"):
+        db.save_employee({"emp_no": f"99000{ord(n)}", "name": f"{n} SAMPLE", "designation": "Driver",
+                          "project_id": db.get_employee(staff)["project_id"], "status": "Resigned",
+                          "status_date": _iso(-5)})
+    win.reload()
+    page = win.pages["dashboard"]
+    page.refresh()
+    opened = []
+
+    def issue(eid, letter, _ext=None):
+        opened.append(eid)
+        db.add_letter({"letter_no": f"N{len(opened)}", "letter_type": letter, "employee_id": eid})
+        win.reload()
+        return {"letter_no": f"N{len(opened)}"}
+    monkeypatch.setattr(win, "open_letter", issue)
+    page.s_letters.table.table.selectRow(0)
+    ask_box("yes", "yes", "yes", "cancel")
+    page._letter()
+    assert len(opened) == 4 and len(set(opened)) == 2           # end of service, then release letters
+    assert ask_box.asked == ["Next letter"] * 3 or ask_box.asked == ["Next letter"] * 4
+
+
+def test_present_salary_behind_the_extended_contract_is_pointed_out(app, win, db, staff, monkeypatch):
+    db.save_employee({"id": staff, "current_salary": 50000})
+    db.add_contract({"employee_id": staff, "kind": "Extension", "start_date": _iso(-3), "end_date": _iso(300),
+                     "salary": 60000})
+    db.add_contract({"employee_id": staff, "kind": "Extension", "start_date": _iso(301), "end_date": _iso(600),
+                     "salary": 70000})                       # not in force yet
+    win.reload()
+    assert any("60,000.00" in i for i in win.emp_by_id[staff]["_issues"])
+    monkeypatch.setattr(win, "level", 1)                     # a viewer is not told the amount
+    win.reload()
+    assert "Present salary is not updated" in win.emp_by_id[staff]["_issues"]
+    monkeypatch.setattr(win, "level", 5)
+    db.save_employee({"id": staff, "current_salary": 60000})
+    win.reload()
+    assert not any("salary" in i for i in win.emp_by_id[staff]["_issues"])
+
+
+def test_ctrl_s_saves(app, win, eid):
+    from wspstaff.employee_dialog import EmployeeDialog
+    d = EmployeeDialog(win, eid)
+    assert d.b_save.shortcut().toString() == "Ctrl+S"
+    d.drafts.stop()

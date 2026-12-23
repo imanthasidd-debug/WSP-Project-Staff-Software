@@ -876,6 +876,13 @@ class Database:
             return self._rows("SELECT * FROM contracts WHERE employee_id=? ORDER BY start_date, id", (employee_id,))
         return self._rows("SELECT * FROM contracts ORDER BY employee_id, start_date")
 
+    def contract_salaries(self, day: date) -> dict:
+        """Staff id → the salary of the extended contract that is in force on `day`, where one was agreed."""
+        d = day.isoformat()
+        return {r[0]: r[1] for r in self.conn.execute(
+            "SELECT employee_id, salary FROM contracts WHERE kind='Extension' AND salary IS NOT NULL AND start_date<=? "
+            "AND (end_date IS NULL OR end_date>=?) ORDER BY start_date, id", (d, d))}
+
     @_one_change
     def add_contract(self, data: dict, update_employee=True, commit=True) -> int:
         self.require("edit_staff")
