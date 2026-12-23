@@ -45,11 +45,11 @@ def _title_block(ws, title, subtitle, ncols, user=None):
     st = _styles()
     ws["A1"] = theme.ORG_NAME
     ws["A1"].font = st["org"]
-    ws["A2"] = title
+    _put(ws["A2"], title)
     ws["A2"].font = st["title"]
     sub = " · ".join(x for x in (subtitle, f"Prepared {datetime.now():%d %b %Y %H:%M}" + (f" by {user}" if user else ""))
                      if x)
-    ws["A3"] = sub
+    _put(ws["A3"], sub)
     ws["A3"].font = st["sub"]
     for r in (1, 2, 3):
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=max(1, ncols))
@@ -89,6 +89,18 @@ def _value(r, key, kind, mask_nic=False):
     return str(v)
 
 
+def _put(cell, v):
+    """Text goes in as text: a remark that starts with "=" is not a formula, and characters Excel does not accept
+    (copied from scans and old lists) are left out instead of stopping the export."""
+    if not isinstance(v, str):
+        cell.value = v
+        return
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+    cell.value = ILLEGAL_CHARACTERS_RE.sub("", v)
+    if cell.data_type != "s" and cell.value:
+        cell.data_type = "s"
+
+
 def write_table(ws, start_row, cols, rows, mask_nic=False, widths=None):
     """cols: (key, header, kind). Returns the last row written."""
     from openpyxl.utils import get_column_letter
@@ -98,7 +110,8 @@ def write_table(ws, start_row, cols, rows, mask_nic=False, widths=None):
         c.font, c.fill, c.border, c.alignment = st["head"], st["head_fill"], st["border"], st["center"]
     for ri, r in enumerate(rows, start=start_row + 1):
         for ci, (k, _h, kind) in enumerate(cols, start=1):
-            c = ws.cell(row=ri, column=ci, value=_value(r, k, kind, mask_nic))
+            c = ws.cell(row=ri, column=ci)
+            _put(c, _value(r, k, kind, mask_nic))
             c.border, c.font = st["border"], st["normal"]
             c.alignment = st["wrap"]
             if kind == "date":
@@ -132,8 +145,15 @@ def _book():
 
 def _save(wb, path):
     tmp = path + ".part.xlsx"
-    wb.save(tmp)
-    os.replace(tmp, path)
+    try:
+        wb.save(tmp)
+        os.replace(tmp, path)
+    except PermissionError:
+        raise OSError(f"{os.path.basename(path)} cannot be written. If it is open in Excel, close it and export "
+                      "again, or give the file another name.") from None
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     return path
 
 

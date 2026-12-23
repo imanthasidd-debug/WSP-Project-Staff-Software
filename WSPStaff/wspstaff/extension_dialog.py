@@ -10,15 +10,17 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from PySide6.QtCore import QItemSelectionModel, Qt
+from PySide6.QtCore import QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox,
                                QSplitter, QTabWidget, QVBoxLayout, QWidget)
+from shiboken6 import isValid
 
 from . import logic, theme
 from .db import AccessError, ConflictError
-from .dialogs import (AppDialog, DocumentsPanel, FormGrid, TextPromptDialog, ask, combo, error, info, open_file,
-                      set_combo)
+from .dialogs import (AppDialog, DocumentsPanel, FormGrid, MessageDialog, TextPromptDialog, amount_ok, ask, combo,
+                      error, info, open_file, save_first, set_combo)
+from .drafts import DraftKeeper, when
 from .widgets import Banner, DataTable, DateField
 
 ICON_OK, ICON_WARN, ICON_ERR = "✔", "⚠", "✖"
@@ -70,6 +72,21 @@ def _default_cabinet(main, project_id):
     rows = sorted([c for c in main.cabinet if c.get("project_id") == project_id],
                   key=lambda c: (c.get("approved_until") or "", c.get("decision_date") or ""), reverse=True)
     return rows[0]["id"] if rows else None
+
+
+def _circulars_for(main, project_id, keep=()) -> list[dict]:
+    """The circulars in force that apply to the project (and the ones in `keep`, already chosen)."""
+    return [c for c in main.circulars if c["id"] in keep
+            or (c.get("status") == "In force" and (not c["_ids"] or project_id in c["_ids"]))]
+
+
+# relied on by nearly every extension: ticked when a request is prepared
+USUAL_CIRCULARS = ("Contract extension", "Cadre approval", "Retirement / age limit")
+
+
+def usual_circulars(main, project_id) -> str | None:
+    return ",".join(str(c["id"]) for c in _circulars_for(main, project_id)
+                    if c.get("category") in USUAL_CIRCULARS) or None
 
 
 def _cadre_for(main, emp):
@@ -232,8 +249,7 @@ class ExtensionDialog(AppDialog):
         # ------------------------------------------------------------ footer
         self.b_cancel_req = self.add_button("Cancel request", "close", kind="danger", slot=lambda: self._act("cancel"),
                                             left=True)
-        self.b_staff = self.add_button("Staff record", "person", left=True,
-                                       slot=lambda: self.main.open_employee(self.employee_id, tab="contracts"))
+        self.b_staff = self.add_button("Staff record", "person", left=True, slot=self._staff_record)
         self.b_close = self.add_button("Close", slot=self.reject)
         self.b_save = self.add_button("Save draft", "save", slot=self._save_clicked)
         self.action_btns = {}
@@ -243,7 +259,16 @@ class ExtensionDialog(AppDialog):
                                 ("approve", "approve", "primary"), ("letter", "mail", "primary")):
             label_ = logic.ACTIONS[key][0] if key != "letter" else "Issue letter…"
             self.action_btns[key] = self.add_button(label_, icon, kind=kind, slot=lambda _=False, k=key: self._act(k))
+        # what is typed is kept as a draft until it is saved (drafts.py)
+        self.drafts = DraftKeeper(self, self.db, "extension", self._draft_data,
+                                  title=lambda: str(self.emp.get("name") or ""))
+        self._offered: set[str] = set()
         self._load()
+        for sig in (self.f_start.changed, self.f_end.changed, self.f_req_date.changed, self.f_salary.textChanged,
+                    self.f_scale.currentTextChanged, self.f_perf.currentIndexChanged, self.f_cab.currentIndexChanged,
+                    self.f_circ.itemChanged, self.f_just.textChanged, self.f_req_from.currentTextChanged,
+                    self.f_req_ref.textChanged, self.f_req_text.textChanged):
+            sig.connect(self.drafts.touch)
 
     # ================================================================== load / state
     def _load(self):
@@ -272,16 +297,14 @@ class ExtensionDialog(AppDialog):
 
         # circulars that apply to the project and are in force
         self.f_circ.clear()
-        chosen = {int(i) for i in str(x.get("circular_ids") or "").split(",") if i.strip().isdigit()}
         pid = e.get("project_id")
-        for c in self.main.circulars:
-            if (c["_ids"] and pid not in c["_ids"]) or (c.get("status") != "In force" and c["id"] not in chosen):
-                continue
+        chosen = {int(i) for i in str((usual_circulars(self.main, pid) if new else x.get("circular_ids")) or "").split(",")
+                  if i.strip().isdigit()}
+        for c in _circulars_for(self.main, pid, keep=chosen):
             it = QListWidgetItem(f"{c.get('number') or ''} – {c.get('subject') or ''} ({c.get('issued_by') or ''})")
             it.setData(Qt.UserRole, c["id"])
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-            default = new and c.get("category") in ("Contract extension", "Cadre approval", "Retirement / age limit")
-            it.setCheckState(Qt.Checked if c["id"] in chosen or default else Qt.Unchecked)
+            it.setCheckState(Qt.Checked if c["id"] in chosen else Qt.Unchecked)
             self.f_circ.addItem(it)
         if not self.f_circ.count():
             it = QListWidgetItem("No circulars in force are recorded (Approvals & Circulars).")
@@ -357,9 +380,21 @@ class ExtensionDialog(AppDialog):
             r["ts"] = (r.get("ts") or "").replace("T", " ")[:16]
         self.trail.set_rows(list(reversed(rows)))
         self.docs.set_owner(self.ext_id)
-        self._original = self._collect()
+        self._original, self._salary_was = self._collect(), self.f_salary.text().strip()
         self._update_checks()
         self._buttons()
+        key = None if not self.editable else str(self.ext_id) if self.ext_id else f"new:{self.employee_id}"
+        self.drafts.start(key)
+        if key and key not in self._offered:
+            QTimer.singleShot(0, self._offer_draft)       # once the window is on the screen
+
+    def _staff_record(self):
+        self.main.open_employee(self.employee_id, tab="contracts")
+        self.emp = self.main.emp_by_id.get(self.employee_id) or self.emp
+        if self._dirty():
+            self._update_checks()                         # with the corrected record; what is typed here stays
+        else:
+            self._load()
 
     def _buttons(self):
         x = self.ext or {"status": "Draft", "created_by": self.db.user}
@@ -395,7 +430,62 @@ class ExtensionDialog(AppDialog):
                 "request_text": self.f_req_text.toPlainText().strip() or None}
 
     def _dirty(self):
-        return self.editable and self._collect() != self._original
+        return self.editable and (self._collect() != self._original or self.f_salary.text().strip() != self._salary_was)
+
+    # ================================================================== draft of what is typed
+    def _draft_data(self):
+        if not self._dirty():
+            return None
+        d = {k: v for k, v in self._collect().items() if v != self._original.get(k)}
+        if self.f_salary.text().strip() != self._salary_was:
+            d["salary"] = self.f_salary.text().strip()
+        return {"fields": d, "employee_id": self.employee_id} if d else None
+
+    def _put(self, k, v):
+        box = {"start_date": self.f_start, "end_date": self.f_end, "request_date": self.f_req_date,
+               "salary": self.f_salary, "request_ref": self.f_req_ref, "justification": self.f_just,
+               "request_text": self.f_req_text, "salary_scale": self.f_scale, "performance": self.f_perf,
+               "cabinet_id": self.f_cab, "request_from": self.f_req_from}.get(k)
+        if k == "circular_ids":
+            ids = set(str(v or "").split(","))
+            for i in range(self.f_circ.count()):
+                it = self.f_circ.item(i)
+                if it.data(Qt.UserRole):
+                    it.setCheckState(Qt.Checked if str(it.data(Qt.UserRole)) in ids else Qt.Unchecked)
+        elif isinstance(box, DateField):
+            box.set_value(v)
+        elif isinstance(box, QLineEdit):
+            box.setText(str(v or ""))
+        elif isinstance(box, QPlainTextEdit):
+            box.setPlainText(str(v or ""))
+        elif box is not None:
+            set_combo(box, v)
+
+    def _offer_draft(self):
+        key = self.drafts.key if isValid(self) else None
+        if not key or key in self._offered:
+            return
+        self._offered.add(key)
+        d = self.drafts.saved()
+        fields = ((d or {}).get("data") or {}).get("fields") or {}
+        if not fields:
+            return
+        self.drafts.paused = True
+        m = MessageDialog(self, "Unfinished request found",
+                          f"What you typed in the extension request of <b>{self.emp.get('name') or ''}</b> on "
+                          f"{when(d.get('saved_at'))} was not saved (the window was closed, or the program or the PC "
+                          "stopped).<br><br>Put it back? Check it, then save or submit.", kind="question",
+                          buttons=(("Discard it", "fresh", "default"), ("Put it back", "restore", "primary")))
+        m.exec()
+        self.drafts.paused = False
+        if m.result_key == "restore":
+            for k, v in fields.items():
+                self._put(k, v)
+            self._update_checks()
+            self.drafts.touch()
+            self.main.toast("What you typed was put back – check it, then save")
+        elif m.result_key == "fresh":
+            self.drafts.discard()
 
     def _quick(self, m):
         s = logic.to_date(self.f_start.value())
@@ -447,19 +537,24 @@ class ExtensionDialog(AppDialog):
         if not d["start_date"] or not d["end_date"]:
             self.guide.require(title="Extension period")
             return False
+        if not amount_ok(self, self.f_salary, "Monthly salary"):
+            return False
         try:
             if not self.ext_id:
                 self.ext_id = self.db.create_extension({**d, "employee_id": self.employee_id})
             elif self._dirty():
                 self.db.update_extension(self.ext_id, d, expected_updated_at=self.ext.get("updated_at"))
         except ConflictError as e:
-            info(self, "Changed by someone else", f"{e}<br>The request will be reloaded.", kind="warning")
+            self.drafts.save_now()                 # what was typed here is kept, and offered again after the reload
+            info(self, "Changed by someone else", f"{e}<br>The request is reloaded. What you typed is kept, and you "
+                 "are asked whether to put it back.", kind="warning")
+            self._offered.discard(self.drafts.key or "")
             self._reload()
             return False
         except Exception as e:  # noqa: BLE001
-            self.db.conn.rollback()
             error(self, "Not saved", e)
             return False
+        self.drafts.discard()                      # saved: the draft is no longer needed
         self._reload()
         return True
 
@@ -476,7 +571,9 @@ class ExtensionDialog(AppDialog):
     def _act(self, key):
         if key == "letter":
             return self._letter()
-        if self.editable and key == "submit" and not self._save():
+        # (a saved request with nothing changed here is not saved again: that would load, and submit unseen, what
+        # another officer changed meanwhile)
+        if key == "submit" and (self._dirty() or not self.ext_id) and not self._save():
             return
         label_, _f, to, _p, needs = logic.ACTIONS[key]
         extra, layout = {}, None
@@ -491,13 +588,7 @@ class ExtensionDialog(AppDialog):
                            "recommending and approving officers:<br><br>• " + "<br>• ".join(warns),
                            yes="Submit with these notes", kind="warning"):
                     return
-                try:
-                    self.db.update_extension(self.ext_id, {"warnings": "\n".join(warns)})
-                except Exception as e:  # noqa: BLE001
-                    error(self, "Not submitted", e)
-                    return
-            else:
-                self.db.update_extension(self.ext_id, {"warnings": None})
+            extra["warnings"] = "\n".join(warns)
         approved_end = None
         if key == "approve":
             layout = FormGrid(1)
@@ -526,11 +617,18 @@ class ExtensionDialog(AppDialog):
             return
         if approved_end is not None:
             extra["approved_end"] = approved_end.value()
+            longer = logic.to_date(extra["approved_end"]), logic.to_date(self.ext.get("end_date"))
+            if all(longer) and longer[0] > longer[1] and not ask(
+                    self, "Longer than requested", f"The request is until {logic.fmt_date(longer[1])}. Approve it until "
+                    f"<b>{logic.fmt_date(longer[0])}</b>?", yes="Approve the longer period", kind="warning"):
+                return
         try:
+            # decided on the request as it is shown here: a change made on another PC meanwhile is shown first
             self.ext = self.db.act_extension(self.ext_id, key, dlg.value(), extra,
-                                             expected_updated_at=self.db.get_extension(self.ext_id).get("updated_at"))
+                                             expected_updated_at=self.ext.get("updated_at"))
         except (AccessError, ValueError, ConflictError) as e:
-            info(self, "Not done", str(e), kind="warning")
+            info(self, "Not done", str(e) + ("<br><br>The request is reloaded: check it again."
+                                             if isinstance(e, ConflictError) else ""), kind="warning")
             self._reload()
             return
         except Exception as e:  # noqa: BLE001
@@ -595,7 +693,7 @@ class ExtensionDialog(AppDialog):
 
     def _letter_manual(self):
         g = FormGrid(1)
-        no = g.add("Letter No.", QLineEdit())
+        no = g.add("Letter No. *", QLineEdit())
         dt = g.add("Letter date", DateField())
         dt.set_value(date.today())
         d = TextPromptDialog(self, "Record letter issued", f"Record the letter issued for <b>{self.ext.get('ref_no')}</b>.",
@@ -604,19 +702,22 @@ class ExtensionDialog(AppDialog):
             return
         try:
             self.ext = self.db.act_extension(self.ext_id, "letter", d.value(),
-                                             {"letter_no": no.text(), "letter_date": dt.value()})
+                                             {"letter_no": no.text(), "letter_date": dt.value()},
+                                             expected_updated_at=self.ext.get("updated_at"))
         except Exception as e:  # noqa: BLE001
             info(self, "Not recorded", str(e), kind="warning")
+            self._reload()
             return
         self._reload()
 
     def reject(self):
         if self._dirty():
-            c = ask(self, "Unsaved changes", "Save the changes to this request?", yes="Save")
-            if c and not self._save():
+            c = save_first(self, "Save what you typed in this request?" if self.ext_id else
+                           "Save this new request as a draft?")
+            if c is None or (c == "save" and not self._save()):
                 return
-            if not c and not ask(self, "Discard changes", "Close without saving?", yes="Discard", danger=True):
-                return
+            self.drafts.discard()
+        self.drafts.stop()
         super().reject()
 
 
@@ -769,16 +870,19 @@ class BulkExtensionDialog(AppDialog):
         for r in rows:
             try:
                 warns = "\n".join(m for k, m in r["_items"] if k == "warn") or None
-                xid = self.db.create_extension({
-                    "employee_id": r["id"], "start_date": r["_from"], "end_date": r["_to"],
-                    "salary": r.get("current_salary"), "salary_scale": r.get("salary_scale"),
-                    "performance": self.perf.currentData(), "cabinet_id": _default_cabinet(self.main, r.get("project_id")),
-                    "justification": self.just.currentText().strip() or None, "batch_ref": batch, "warnings": warns})
-                if submit:
-                    self.db.act_extension(xid, "submit", "Batch submission" if batch else "")
+                with self.db.change():             # prepared and submitted, or not at all
+                    xid = self.db.create_extension({
+                        "employee_id": r["id"], "start_date": r["_from"], "end_date": r["_to"],
+                        "salary": r.get("current_salary"), "salary_scale": r.get("salary_scale"),
+                        "performance": self.perf.currentData(),
+                        "cabinet_id": _default_cabinet(self.main, r.get("project_id")),
+                        "circular_ids": usual_circulars(self.main, r.get("project_id")),
+                        "justification": self.just.currentText().strip() or None, "batch_ref": batch,
+                        "warnings": warns})
+                    if submit:
+                        self.db.act_extension(xid, "submit", "Batch submission" if batch else "")
                 made.append(r["name"])
             except Exception as e:  # noqa: BLE001
-                self.db.conn.rollback()
                 failed.append(f"{r['name']}: {e}")
         self.main.reload()
         msg = f"<b>{len(made)}</b> request(s) prepared" + (" as drafts" if not submit else " and submitted"

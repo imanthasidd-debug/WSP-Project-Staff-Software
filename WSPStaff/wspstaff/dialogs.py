@@ -209,7 +209,7 @@ class AppDialog(QDialog):
     def _values(self) -> dict:
         out = {}
         for w in self._body_host.findChildren(QWidget):
-            if not isValid(w):
+            if not isValid(w) or w.property("NotSaved"):       # e.g. a search box
                 continue
             if isinstance(w, QComboBox):
                 v = w.currentText()
@@ -245,11 +245,15 @@ class AppDialog(QDialog):
     def mark_saved(self):
         self._snapshot = self._values()
 
+    def may_close(self) -> bool:
+        """Nothing is lost by closing, or the officer agrees to lose it."""
+        return not self.unsaved() or ask(
+            self, "Unsaved changes", "Close this window without saving? What you typed in it will be lost.",
+            yes="Close without saving", no="Keep editing", danger=True)
+
     def reject(self):
-        if self.unsaved() and not ask(self, "Unsaved changes", "Close this window without saving? What you typed in "
-                                      "it will be lost.", yes="Close without saving", no="Keep editing", danger=True):
-            return
-        super().reject()
+        if self.may_close():
+            super().reject()
 
     def done(self, r):
         if self.key and not self.isMaximized():
@@ -332,6 +336,23 @@ def choice(parent, title, text, options, kind="question") -> str | None:
     d = MessageDialog(parent, title, text, kind=kind, buttons=tuple((l, k, r) for k, l, r in options))
     d.exec()
     return d.result_key if d.result_key != "cancel" else None
+
+
+def save_first(parent, text) -> str | None:
+    """Closing with changes not saved: "save", "discard", or None to go on editing."""
+    return choice(parent, "Unsaved changes", text, [("cancel", "Keep editing", "default"),
+                                                    ("discard", "Don't save", "danger"), ("save", "Save", "primary")])
+
+
+def amount_ok(parent, box: QLineEdit, name="Salary") -> bool:
+    """False (with a message) when something other than an amount was typed: it would be left out without a word."""
+    t = box.text().strip()
+    if not t or logic.to_num(t) is not None:
+        return True
+    info(parent, name, f"“{t}” is not an amount. Type figures only, for example 60,000.00.", kind="warning")
+    box.setFocus()
+    box.selectAll()
+    return False
 
 
 def error(parent, title, exc_or_text):
@@ -588,12 +609,14 @@ class ChangePasswordDialog(AppDialog):
 class ProjectChecklist(QWidget):
     """Tick the projects (cost centres) a user or circular is limited to; none ticked = all."""
 
-    def __init__(self, projects, selected=(), all_label="All projects", parent=None):
+    def __init__(self, projects, selected=(), all_label="All projects", parent=None, other=()):
+        """`other`: ids of projects this officer does not see – kept as they are when the list is saved."""
         super().__init__(parent)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search projects…")
+        self.search.setProperty("NotSaved", True)
         self.search.textChanged.connect(self._filter)
         lay.addWidget(self.search)
         self.lst = QListWidget()
@@ -606,7 +629,10 @@ class ProjectChecklist(QWidget):
             it.setCheckState(Qt.Checked if p["id"] in sel else Qt.Unchecked)
             self.lst.addItem(it)
         lay.addWidget(self.lst)
-        self.note = QLabel(f"Nothing ticked = {all_label.lower()}.")
+        self._kept = sorted(sel & {int(x) for x in other} - {p["id"] for p in projects})
+        self.note = QLabel(f"Nothing ticked = {all_label.lower()}." if not self._kept else
+                           f"Also {len(self._kept)} project(s) outside your authority, which stay as they are.")
+        self.note.setWordWrap(True)
         self.note.setObjectName("Muted")
         lay.addWidget(self.note)
 
@@ -618,7 +644,7 @@ class ProjectChecklist(QWidget):
 
     def selected(self) -> list[int]:
         return [self.lst.item(i).data(Qt.UserRole) for i in range(self.lst.count())
-                if self.lst.item(i).checkState() == Qt.Checked]
+                if self.lst.item(i).checkState() == Qt.Checked] + self._kept
 
 
 class UserEditDialog(AppDialog):
@@ -825,14 +851,20 @@ class DocumentsPanel(QWidget):
         d = DocTypeDialog(self, [r["filename"]], r.get("doc_type"), r.get("title"))
         d.set_title("Document type and title", r["filename"])
         if d.exec():
-            self.db.update_document(r["id"], combo_value(d.dtype), d.title.text().strip())
+            try:
+                self.db.update_document(r["id"], combo_value(d.dtype), d.title.text().strip())
+            except Exception as e:  # noqa: BLE001
+                error(self, "Not saved", e)
             self.refresh()
 
     def _delete(self):
         rows = self.table.selected_rows()
         if rows and ask(self, "Remove document", f"Remove <b>{rows[0]['filename']}</b> from this record?<br><br>"
                         "The file is moved to the '_removed' folder, not erased.", yes="Remove", danger=True):
-            self.db.delete_document(rows[0]["id"])
+            try:
+                self.db.delete_document(rows[0]["id"])
+            except Exception as e:  # noqa: BLE001
+                error(self, "Not removed", e)
             self.refresh()
 
     def _folder(self):
@@ -871,6 +903,9 @@ class TextPromptDialog(AppDialog):
         self.ok = self.add_button(ok, "accept", kind=kind, slot=self._ok, default=True)
 
     def _ok(self):
+        missing = [e for e in self.guide.missing() if e.widget is not self.text]
+        if missing and not self.guide.require(missing):
+            return
         if self.required and not self.text.toPlainText().strip():
             self.text.setFocus()
             self.text.setPlaceholderText("Please write the reason here – it is required")

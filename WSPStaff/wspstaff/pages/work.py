@@ -1,15 +1,16 @@
 """My work: what needs doing now, each list with the button that does it.
 
-Unfinished letters and staff records (auto-saved drafts), requests waiting for this officer, letters to issue, contracts ending with no extension started, records to
-complete and what is coming up. A row that needs nothing (for example a letter issued outside the program)
-can be set aside with "Not needed"; it comes back only if its dates change."""
+Unfinished letters, extension requests and staff records (auto-saved drafts), requests waiting for this officer,
+letters to issue, contracts ending with no extension started, records to complete and what is coming up. A row that
+needs nothing (for example a letter issued outside the program) can be set aside with "Not needed"; it comes back
+only if its dates change."""
 from __future__ import annotations
 
 import json
 from collections import defaultdict
 from datetime import date
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QCompleter, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
@@ -196,7 +197,7 @@ class WorkPage(QWidget):
 
         # ---------------------------------------------------------------- lists
         self.s_drafts = Section(
-            "drafts", "Unfinished work", "Letters and staff records you started and did not finish. What you typed "
+            "drafts", "Unfinished work", "Letters, extension requests and staff records you started and did not finish. What you typed "
             "was kept (also if the program or the PC stopped): open one and press Put it back.",
             [("_what", "What", "text"), ("_who", "Staff member", "text"), ("_saved", "Last typed", "text")],
             widths={"_what": 240, "_who": 300}, multi=True)
@@ -317,8 +318,8 @@ class WorkPage(QWidget):
                 d = e.get("_days_left")
                 if e.get("status") != "Active" or d is None or d > warn:
                     continue
-                if e.get("_ext") in logic.EXT_OPEN or e.get("_ext") == "Approved":
-                    continue
+                if e.get("_ext") in logic.EXT_OPEN:
+                    continue                     # (an approved one has moved the contract end already)
                 key = f"ext:{e['id']}:{e.get('contract_end')}"
                 if key in gone:
                     continue
@@ -413,6 +414,15 @@ class WorkPage(QWidget):
                         continue
                     row.update(_what="Changes to the staff record (not saved)",
                                _who=f"{e.get('name')} – {e.get('designation') or ''}", _eid=e["id"])
+            elif d["kind"] == "extension" and m.can("ext_create"):
+                new, _sep, eid = d["key"].rpartition(":")
+                x = next((x for x in m.extensions if str(x["id"]) == d["key"]), None) if not new else None
+                e = m.emp_by_id.get(int(eid) if new and eid.isdigit() else (x or {}).get("employee_id"))
+                if not e or not m.in_scope(e.get("project_id")):
+                    continue
+                row.update(_what=f"Changes to request {x['ref_no']} (not saved)" if x else
+                           "Extension request (not saved)", _eid=e["id"], _xid=x["id"] if x else None,
+                           _who=f"{e.get('name')} – {e.get('designation') or ''}")
             else:
                 continue
             rows.append(row)
@@ -424,6 +434,8 @@ class WorkPage(QWidget):
             return
         if r["kind"] == "letter":
             self.main.open_letter(r["_eid"], r["_type"])
+        elif r["kind"] == "extension":
+            self.main.open_extension(r["_xid"], r["_eid"])
         else:
             self.main.open_employee(r["_eid"])
             self.main.reload()
@@ -473,8 +485,9 @@ class WorkPage(QWidget):
         rows = section.selected()
         if not rows:
             return
-        gone = self._dismissed() | {r["_key"] for r in rows if r.get("_key")}
-        self.main.db.set_meta(DISMISS_KEY, json.dumps(sorted(gone)))
+        with self.main.db.change():              # another PC may take something off the list at the same time
+            gone = self._dismissed() | {r["_key"] for r in rows if r.get("_key")}
+            self.main.db.set_meta(DISMISS_KEY, json.dumps(sorted(gone)))
         self.main.toast(f"{len(rows)} taken off the list")
         self.refresh()
 
@@ -494,8 +507,8 @@ class WorkPage(QWidget):
     def _picked(self, text):
         eid = self._find_map.get(text)
         if eid:
-            self.find.clear()
-            self.main.open_employee(eid)
+            # the completer writes the chosen line into the box after this: clear and open once it has
+            QTimer.singleShot(0, lambda: (self.find.clear(), self.main.open_employee(eid)))
 
     def _find(self):
         t = self.find.text().strip()
@@ -509,7 +522,7 @@ class WorkPage(QWidget):
             self._picked(hits[0])
             return
         self.main.go("staff")
-        self.main.pages["staff"].search.setText(t)
+        self.main.pages["staff"].find(t)
 
     def current_search(self):
         return self.find

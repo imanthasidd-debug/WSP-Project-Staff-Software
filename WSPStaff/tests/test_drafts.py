@@ -2,51 +2,9 @@
 Fictitious staff only."""
 import os
 
-import pytest
-
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
-
-
-@pytest.fixture(scope="module")
-def app():
-    a = QApplication.instance() or QApplication([])
-    from wspstaff import theme
-    theme.apply("light")
-    yield a
-
-
-class _Ctrl:
-    def rebuild(self, mode=None):
-        pass
-
-    def sign_out(self):
-        pass
-
-    def switch_database(self, new):
-        pass
-
-
-@pytest.fixture
-def eid(db):
-    pid = db.save_project({"cost_centre": "9001", "name": "Sample Valley WSP"})
-    return db.save_employee({"emp_no": "9900041", "name": "G SAMPLE", "designation": "Driver", "project_id": pid,
-                             "gender": "Male", "title": "Mr."})
-
-
-@pytest.fixture
-def win(app, db, eid):
-    from wspstaff.app import MainWindow
-    u, _ = db.verify_user("admin", "Admin#2026x")
-    w = MainWindow(_Ctrl(), db, u)
-    w.reload()
-    yield w
-    w.rebuilding = True
-    w.close()
-    w.deleteLater()
-    app.processEvents()
 
 
 def _answer(monkeypatch, key):

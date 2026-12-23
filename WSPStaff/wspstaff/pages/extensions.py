@@ -51,9 +51,9 @@ class ExtensionsPage(Page):
             self.view_btns[k] = b
             seg.addWidget(b)
         seg.addStretch(1)
-        self.views.idClicked.connect(lambda _i: self._apply())
+        self.views.idClicked.connect(self._view_clicked)
         self.view_btns["mine"].setChecked(True)
-        self._status_view = None
+        self._from_link = False         # the status box was set by a link from another page, not by the officer
 
         bar = self.toolbar()
         self.search = search_box("Search request, batch, name, Emp. No…")
@@ -61,6 +61,7 @@ class ExtensionsPage(Page):
         bar.addWidget(self.search, 2)
         self.f_status = QComboBox()
         fill_combo(self.f_status, logic.EXT_STATUSES, "Any status")
+        self.f_status.activated.connect(lambda _i: setattr(self, "_from_link", False))
         self.f_status.currentIndexChanged.connect(self._apply)
         bar.addWidget(self.f_status)
         self.f_batch = QComboBox()
@@ -102,18 +103,19 @@ class ExtensionsPage(Page):
         self.view_btns["mine"].setText(f"My queue ({n})" if n else "My queue")
         self._apply()
 
-    def show_view(self, view):
-        if isinstance(view, tuple):
-            self.views.setExclusive(False)
-            for b in self.view_btns.values():
-                b.setChecked(False)
-            self.views.setExclusive(True)
-            self.view_btns["all"].setChecked(True)
-            fill_combo(self.f_status, logic.EXT_STATUSES, "Any status")
-            self.f_status.setCurrentIndex(max(0, self.f_status.findData(view[1])))
-        else:
+    def _view_clicked(self, _i):
+        if self._from_link:             # e.g. "Submitted" set by a link would leave "My queue" empty
             self.f_status.setCurrentIndex(0)
-            self.view_btns.get(view, self.view_btns["all"]).setChecked(True)
+            self._from_link = False
+        self._apply()
+
+    def show_view(self, view):
+        self.search.clear()
+        self.f_batch.setCurrentIndex(0)
+        status = view[1] if isinstance(view, tuple) else None
+        self.f_status.setCurrentIndex(max(0, self.f_status.findData(status)) if status else 0)
+        self.view_btns.get(view if not status else "all", self.view_btns["all"]).setChecked(True)
+        self._from_link = bool(status)
         self._apply()
 
     def _apply(self, *_):
@@ -183,6 +185,8 @@ class ExtensionsPage(Page):
     def _bulk(self, key, rows):
         label_, _f, _t, _p, needs = logic.ACTIONS[key]
         names = "<br>".join(f"• {x['ref_no']} – {x['_name']}" for x in rows[:12]) + ("<br>…" if len(rows) > 12 else "")
+        if key == "submit":
+            names += "<br><br>The warnings of each request are recorded with it for the deciding officers."
         if key == "approve":
             names += "<br><br>Each request is approved for the period requested. Open a request to shorten its period."
         d = TextPromptDialog(self, f"{label_} – {len(rows)} requests", names, required=needs, ok=label_,
@@ -191,13 +195,17 @@ class ExtensionsPage(Page):
             return
         done, failed = 0, []
         for x in rows:
+            extra = {}
             if key == "submit":
-                errs = [msg for lvl, msg in self._checks(x) if lvl == "error"]
+                checks = self._checks(x)
+                errs = [msg for lvl, msg in checks if lvl == "error"]
                 if errs:
                     failed.append(f"{x['ref_no']}: {errs[0]}")
                     continue
+                extra["warnings"] = "\n".join(msg for lvl, msg in checks if lvl == "warn")
             try:
-                self.main.db.act_extension(x["id"], key, d.value() or ("Batch action" if len(rows) > 1 else ""))
+                self.main.db.act_extension(x["id"], key, d.value() or ("Batch action" if len(rows) > 1 else ""), extra,
+                                           expected_updated_at=x.get("updated_at"))
                 done += 1
             except Exception as e:  # noqa: BLE001
                 failed.append(f"{x['ref_no']}: {e}")

@@ -1,6 +1,6 @@
 """Staff member window: profile, contracts & extensions, documents, letters and history (Cabinet decisions and
-circulars have their own section, Approvals & Circulars). With no id it is the 'New appointment' form, which also records the first
-contract and can go straight on to the appointment letter."""
+circulars have their own section, Approvals & Circulars). With no id it is the 'New appointment' form, which also
+records the first contract and can go straight on to the appointment letter."""
 from __future__ import annotations
 
 import os
@@ -13,8 +13,8 @@ from shiboken6 import isValid
 
 from . import letters, logic, theme
 from .db import AccessError, ConflictError
-from .dialogs import (AppDialog, DocumentsPanel, FormGrid, MessageDialog, ask, combo, combo_value, error, info,
-                      set_combo)
+from .dialogs import (AppDialog, DocumentsPanel, FormGrid, MessageDialog, amount_ok, ask, combo, combo_value, error,
+                      info, save_first, set_combo)
 from .drafts import DraftKeeper, when
 from .widgets import Banner, DataTable, DateField, icon_button, tool_button
 
@@ -84,6 +84,8 @@ class EmployeeDialog(AppDialog):
         self.drafts = DraftKeeper(self, self.db, "staff", self._draft_data, title=self._draft_title)
         self._offered: set[str] = set()
         self.guide.changed.connect(self.drafts.touch)
+        self.guide.track(self.f["status_date"], "Status date (the last day of service)", rule=self._status_dated)
+        self.f["status"].currentIndexChanged.connect(self.guide.later)
         self.load(emp_id)
         if tab in TAB_KEYS:
             self.tabs.setCurrentIndex(TAB_KEYS.index(tab))
@@ -173,7 +175,8 @@ class EmployeeDialog(AppDialog):
         g = FormGrid(2)
         g.section("Status")
         f["status"] = g.add("Status", combo(logic.EMP_STATUSES, blank=False))
-        f["status_date"] = g.add("Status date", DateField())
+        f["status_date"] = g.add("Status date", DateField(), tip="The last day of service when the staff member has "
+                                 "left. Service, letters and the gratuity form are worked out to this date.")
         f["status_note"] = g.add("Status note", combo(self.db.distinct("status_note"), editable=True), span=2)
         g.section("Contact and other details")
         f["mobile"] = g.add("Mobile", QLineEdit())
@@ -645,13 +648,11 @@ class EmployeeDialog(AppDialog):
         new = not self.emp_id
         miss = self.guide.missing()
         if not new:                            # older records: only the name is needed to save a correction
-            miss = [e for e in miss if e.widget is self.f["name"]]
+            miss = [e for e in miss if e.widget in (self.f["name"], self.f["status_date"])]
         if not self.guide.require(miss):
             return False
-        for k in MONEY_KEYS:
-            if d.get(k) and logic.to_num(d[k]) is None:
-                info(self, "Salary", f"'{d[k]}' is not an amount.", kind="warning")
-                return False
+        if not all(amount_ok(self, self.f[k]) for k in MONEY_KEYS):
+            return False
         warn = []
         if d.get("nic"):
             n = logic.nic_info(d["nic"])
@@ -685,6 +686,27 @@ class EmployeeDialog(AppDialog):
             return False
         return True
 
+    def _left_now(self, d) -> bool:
+        """The status was changed here from Active to one of the leaving statuses."""
+        return d.get("status") != "Active" and (self.emp.get("status") or "Active") == "Active"
+
+    def _status_dated(self) -> bool:
+        """The date is needed when somebody leaves; records that came without one can still be corrected."""
+        st = combo_value(self.f["status"])
+        return bool(self.f["status_date"].value()) or st == "Active" or (bool(self.emp_id) and
+                                                                         st == self.emp.get("status"))
+
+    def _offer_cancel_extension(self, status):
+        x = self.db.open_extension_for(self.emp_id)
+        if x and ask(self, "Extension request still open", f"Extension request <b>{x['ref_no']}</b> ({x['status']}) of "
+                     f"{self.emp.get('name') or 'this staff member'} is still open, and nobody can decide on it now that "
+                     f"the status is <b>{status}</b>.<br><br>Cancel the request?", yes="Cancel the request",
+                     no="Leave it open"):
+            try:
+                self.db.close_open_extension(self.emp_id, f"Status changed to {status}")
+            except Exception as e:  # noqa: BLE001
+                error(self, "Request not cancelled", e)
+
     def _save(self) -> bool:
         if not self.can_edit:
             return False
@@ -695,16 +717,15 @@ class EmployeeDialog(AppDialog):
         try:
             if new:
                 d.pop("contract_end", None)
-                eid = self.db.save_employee(d, commit=False)
-                self.db.add_contract({"employee_id": eid, "kind": "Initial appointment",
-                                      "start_date": self.fc_start.value(), "end_date": self.fc_end.value(),
-                                      "salary": d.get("salary"), "salary_scale": d.get("salary_scale"),
-                                      "letter_no": self.fc_letter_no.text().strip() or None}, commit=False)
-                self.db.conn.commit()
+                with self.db.change():             # the staff record with its first contract, or neither
+                    eid = self.db.save_employee(d)
+                    self.db.add_contract({"employee_id": eid, "kind": "Initial appointment",
+                                          "start_date": self.fc_start.value(), "end_date": self.fc_end.value(),
+                                          "salary": d.get("salary"), "salary_scale": d.get("salary_scale"),
+                                          "letter_no": self.fc_letter_no.text().strip() or None})
             else:
                 eid = self.db.save_employee({**d, "id": self.emp_id}, expected_updated_at=self.emp.get("updated_at") or "")
         except ConflictError as e:
-            self.db.conn.rollback()
             if ask(self, "Changed by someone else", f"{e}<br><br>Reload the record with the other officer's changes? "
                    "What you typed is kept, and you are asked to put it back afterwards.", yes="Reload"):
                 self.drafts.save_now()
@@ -712,14 +733,14 @@ class EmployeeDialog(AppDialog):
                 self.load(self.emp_id)
             return False
         except (ValueError, AccessError) as e:
-            self.db.conn.rollback()
             info(self, "Not saved", str(e), kind="warning")
             return False
         except Exception as e:  # noqa: BLE001
-            self.db.conn.rollback()
             error(self, "Not saved", e)
             return False
         self.drafts.discard()                  # saved: the draft is no longer needed
+        if not new and self._left_now(d):
+            self._offer_cancel_extension(d["status"])
         self.main.reload()
         make_letter = new and self.fc_make_letter.isChecked() and self.main.can("ext_letter") \
             and not self.fc_letter_no.text().strip()
@@ -736,11 +757,10 @@ class EmployeeDialog(AppDialog):
     def _confirm_leave(self) -> bool:
         if not self.dirty():
             return True
-        c = ask(self, "Unsaved changes", "Save the changes to this record?", yes="Save", no="Don't save")
-        if c:
+        c = save_first(self, "Save the changes to this record?" if self.emp_id else "Save this new appointment?")
+        if c == "save":
             return self._save()
-        if ask(self, "Discard changes", "Close without saving your changes? What you typed will be lost.",
-               yes="Discard", no="Keep editing", danger=True):
+        if c == "discard":
             self.drafts.discard()
             return True
         return False
@@ -905,7 +925,7 @@ class ContractDialog(AppDialog):
             self.sub_lbl.setText("Created by an approved extension request – the period can only be changed there.")
 
     def _save(self):
-        if not self.guide.require():
+        if not self.guide.require() or not amount_ok(self, self.salary):
             return
         data = {"id": self.row.get("id"), "employee_id": self.employee_id, "kind": combo_value(self.kind),
                 "start_date": self.start.value(), "end_date": self.end.value(), "salary": self.salary.text(),
@@ -915,7 +935,6 @@ class ContractDialog(AppDialog):
         try:
             self.db.add_contract(data, update_employee=self.update_end.isChecked())
         except Exception as e:  # noqa: BLE001
-            self.db.conn.rollback()
             error(self, "Not saved", e)
             return
         self.accept()

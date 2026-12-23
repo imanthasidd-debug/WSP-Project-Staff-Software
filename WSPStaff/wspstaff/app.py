@@ -281,7 +281,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "stat_rows"):
             return
         rules = self._stat_rules()
-        n = {k: sum(1 for e in self.employees_all if pred(e)) for k, (_t, pred) in rules.items()}
+        n = {k: sum(1 for e in self.employees if pred(e)) for k, (_t, pred) in rules.items()}
         n["queue"] = len(self.my_queue())
         from .pages.work import dismissed, letters_due
         gone = dismissed(self.db)
@@ -306,7 +306,7 @@ class MainWindow(QMainWindow):
                 page.sa.ensureWidgetVisible(page.s_letters, 0, 0)
         elif key == "active":
             self.go("staff")
-            self.pages["staff"]._clear_drill()
+            self.pages["staff"].show_active()
         else:
             title, pred = self._stat_rules()[key]
             self.drill_staff(title, pred)
@@ -507,7 +507,8 @@ class MainWindow(QMainWindow):
             x["_emp_no"], x["_name"], x["_designation"] = e.get("emp_no"), e.get("name"), e.get("designation")
             x["_project"], x["project_id"] = e.get("_project_short"), e.get("project_id")
             x["_actions"] = logic.allowed_actions(x, self.level, self.user_name(), self.rules)
-            x["_mine"] = any(a in x["_actions"] for a in ("recommend", "approve", "letter")) or \
+            x["_mine"] = any(a in x["_actions"] and not logic.sod_conflict(x, a, self.user_name(), self.rules)
+                             for a in ("recommend", "approve", "letter")) or \
                 (x["status"] in ("Draft", "Returned") and "submit" in x["_actions"]
                  and (x.get("created_by") or "").lower() == self.user_name().lower())
             x["_waiting"] = {"Draft": "Data entry (submit)", "Returned": "Data entry (correct & resubmit)",
@@ -559,6 +560,7 @@ class MainWindow(QMainWindow):
         self._filter()
         self.dirty = set(self.pages)
         self._refresh_current()
+        self._update_status()                  # the figures in the side bar count what the lists show
         if self.global_project():
             self.toast(f"Showing {self.f_proj.currentText()}", kind="info", ms=1800)
 
@@ -572,7 +574,7 @@ class MainWindow(QMainWindow):
             self.dirty.discard(key)
 
     def my_queue(self):
-        return [x for x in self.extensions if x["_mine"]]
+        return [x for x in self.ext_view if x["_mine"]]
 
     def _update_badges(self):
         n = len(self.my_queue())
@@ -1007,21 +1009,9 @@ class Controller:
         splash.show()
         splash.showMessage("  Opening database…", Qt.AlignBottom | Qt.AlignLeft, Qt.white)
         self.app.processEvents()
-        path = os.environ.get("WSPSTAFF_DB") or s.value("db_path", "") or default_db_path()
-        try:
-            if path != default_db_path() and not runtime.reachable(os.path.dirname(path) or path, 4.0):
-                raise OSError(f"Folder not reachable: {os.path.dirname(path)}")
-            self.db = Database(path)
-        except Exception as e:  # noqa: BLE001
-            LOG.exception("Opening %s failed", path)
-            splash.close()
-            info(None, "Shared database not reachable",
-                 f"The database<br><code>{path}</code><br>could not be opened ({e}).<br><br>"
-                 "The program will use the database on this PC for now. Check the network / shared folder and "
-                 "choose the shared database again in Data &amp; Settings.", kind="warning")
-            self.db = Database(default_db_path())
+        self.db = self.open_db(os.environ.get("WSPSTAFF_DB") or s.value("db_path", "") or default_db_path(), splash)
         splash.close()
-        if not self.sign_in():
+        if self.db is None or not self.sign_in():
             return False
         self.win = MainWindow(self, self.db, self.user)
         geo = s.value("geometry")
@@ -1034,6 +1024,39 @@ class Controller:
         self.app.aboutToQuit.connect(lambda: QSettings(*SETTINGS).setValue("geometry", self.win.saveGeometry())
                                      if self.win else None)
         return True
+
+    @staticmethod
+    def open_db(path, splash=None) -> Database | None:
+        """Opens the database, asking what to do while it cannot be opened. It never goes on with other data by
+        itself: what is entered in the database of this PC would not be in the shared one. None = exit."""
+        own = default_db_path()
+        while True:
+            shared = os.path.abspath(path) != os.path.abspath(own)
+            try:
+                if shared and not runtime.reachable(os.path.dirname(path) or path, 4.0):
+                    raise OSError("the folder cannot be reached")
+                return Database(path)
+            except Exception as e:  # noqa: BLE001
+                LOG.exception("Opening %s failed", path)
+                why = str(e)
+            if splash is not None:
+                splash.close()
+            text = f"The database<br><code>{path}</code><br>could not be opened: {why}.<br><br>"
+            options = [("cancel", "Exit", "default")]
+            if shared:
+                text += ("Check the network or the shared folder (can you open it in Windows Explorer?), then press "
+                         "<b>Try again</b>.<br><br>You can also open the separate database on this PC. What is entered "
+                         "there is <b>not</b> added to the shared one.")
+                options.append(("own", "Use this PC's database", "default"))
+            else:
+                text += (f"The automatic backups are in<br><code>{backup.backups_dir(path)}</code><br>Ask the System "
+                         "Administrator to put back the newest one.")
+            r = choice(None, "The database could not be opened", text, options + [("retry", "Try again", "primary")],
+                       kind="warning")
+            if r is None:
+                return None
+            if r == "own":
+                path = own
 
     def sign_in(self) -> bool:
         if not self.db.users_exist():
@@ -1094,6 +1117,7 @@ class Controller:
         old_db.close()
         self.rebuild()
         self.win.toast(f"Using database {os.path.basename(new_db.path)}")
+        QTimer.singleShot(800, self.win.startup_checks)      # its alerts, backup and first import, as at the start
 
 
 def _register_app_id():

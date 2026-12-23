@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QLabel,
 from shiboken6 import isValid
 
 from . import keyinput, letters, logic, pdf, theme
-from .dialogs import AppDialog, FormGrid, MessageDialog, ask, error, info, open_file
+from .db import ConflictError
+from .dialogs import AppDialog, FormGrid, MessageDialog, ask, choice, error, info, open_file
 from .drafts import DraftKeeper, when
 from .widgets import SETTINGS, Banner, DateField, DateLine
 
@@ -72,6 +73,16 @@ class EmployeePicker(QComboBox):
             i = self.findData(current)
             if i >= 0:
                 self.setCurrentIndex(i)
+        self.lineEdit().editingFinished.connect(self._pick_only_match)
+
+    def _pick_only_match(self):
+        """Enter or Tab after typing part of a name or an Emp. No. that fits one person only: that person."""
+        t = self.currentText().strip().lower()
+        if t and self.value() is None:
+            hits = [i for i in range(1, self.count()) if t in self.itemText(i).lower()]
+            if len(hits) == 1:
+                self.setCurrentIndex(hits[0])
+                self.setEditText(self.itemText(hits[0]))
 
     def value(self):
         i = self.findText(self.currentText().strip())
@@ -510,10 +521,20 @@ class LetterDialog(AppDialog):
             info(self, "Letter No.", "Enter the letter number.", kind="warning")
             self.guide.jump(self.f_no)
             return
-        if any((r.get("letter_no") or "").lower() == no.lower() for r in self.db.list_letters()):
-            if not ask(self, "Letter number used", f"Letter No. <b>{no}</b> is already in the register. Issue another "
-                       "letter with the same number?", yes="Use it anyway"):
+        same_no = False                        # the officer wants a number that is in the register already
+        if self.db.letter_no_used(no):
+            nxt = letters.next_letter_no(self.db, self.letter_type)
+            c = choice(self, "Letter number used", f"Letter No. <b>{no}</b> is already in the register.<br><br>"
+                       f"The next free number is <b>{nxt}</b>.",
+                       [("cancel", "Cancel", "default"), ("same", "Use the same number", "default"),
+                        ("next", "Use the next number", "primary")], kind="warning")
+            if c is None:
+                self.guide.jump(self.f_no)
                 return
+            same_no = c == "same"
+            if c == "next":
+                self.f_no.setText(nxt)
+                no = nxt
         empty = [(letters.label(k), w) for k, w in self.fields.items()
                  if not _get(w).strip() and k not in letters.OPTIONAL]
         if empty and not ask(self, "Some boxes are empty", "These boxes (amber) are empty and will print as "
@@ -527,16 +548,27 @@ class LetterDialog(AppDialog):
                              f"{self.letter_type.lower()} anyway?", yes="Issue anyway"):
             return
         ext_id = self.f_ext.currentData() if not self.f_ext.isHidden() else None
-        v = self.values()
         emp = self.db.get_employee(eid) or {}
         subject = f"{self.letter_type} – {emp.get('name')}"
         tmpdir = tempfile.mkdtemp(prefix="wspstaff_letter_")
+        lid = None
         try:
-            path = self._render(tmpdir)
-            lid = self.db.add_letter({"letter_no": no, "letter_date": self.f_date.value() or date.today().isoformat(),
-                                      "letter_type": self.letter_type, "template": self.tpl_name, "employee_id": eid,
-                                      "extension_id": ext_id, "subject": subject,
-                                      "fields": {**{k: v.get(k) for k in self.names}, letters.TYPED_SI: 1}}, path)
+            while lid is None:
+                path = self._render(tmpdir)
+                v = self.values()
+                try:
+                    lid = self.db.add_letter(
+                        {"letter_no": no, "letter_date": self.f_date.value() or date.today().isoformat(),
+                         "letter_type": self.letter_type, "template": self.tpl_name, "employee_id": eid,
+                         "extension_id": ext_id, "subject": subject,
+                         "fields": {**{k: v.get(k) for k in self.names}, letters.TYPED_SI: 1}}, path,
+                        new_no=not same_no)
+                except ConflictError as e:     # the same number was given to a letter on another PC just now
+                    no = letters.next_letter_no(self.db, self.letter_type)
+                    if not ask(self, "Letter number used", f"{e}<br><br>Issue this letter as <b>{no}</b>?",
+                               yes=f"Issue as {no}", kind="warning"):
+                        return
+                    self.f_no.setText(no)
         except Exception as e:  # noqa: BLE001
             error(self, "The letter was not issued", e)
             return
@@ -644,7 +676,7 @@ class LetterDialog(AppDialog):
                 try:
                     self.db.save_employee({"id": emp["id"], **upd}, action="Sinhala details from a letter")
                 except Exception:  # noqa: BLE001 – the letter is issued; the record can be completed later
-                    self.db.conn.rollback()
+                    pass
         proj = self.db.get_project(emp.get("project_id")) if emp.get("project_id") else None
         if proj and self.main.can("edit_projects"):
             upd = {col: typed[k] for k, col in (("project_si", "name_si"), ("project_short_si", "short_name_si"))
@@ -655,7 +687,7 @@ class LetterDialog(AppDialog):
                 try:
                     self.db.save_project({"id": proj["id"], **upd})
                 except Exception:  # noqa: BLE001
-                    self.db.conn.rollback()
+                    pass
 
 
 def _clear(layout):

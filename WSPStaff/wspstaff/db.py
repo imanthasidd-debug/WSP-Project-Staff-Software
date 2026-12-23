@@ -525,6 +525,16 @@ class Database:
             return self._one("SELECT * FROM projects WHERE lower(trim(name))=lower(trim(?))", (name,))
         return None
 
+    @staticmethod
+    def _still_there(what, row: dict | None, opened_at=None) -> dict:
+        """The saved record – unless another officer deleted it, or changed it after it was opened at `opened_at`."""
+        if not row:
+            raise ConflictError(f"This {what} was deleted by another officer meanwhile.")
+        if opened_at and row.get("updated_at") != opened_at:
+            raise ConflictError(f"This {what} was changed by {row.get('updated_by') or 'another officer'} after you "
+                                "opened it. Close it and open it again to see the change, then make yours.")
+        return row
+
     @_one_change
     def save_project(self, data: dict, commit=True) -> int:
         self.require("edit_projects")
@@ -537,7 +547,7 @@ class Database:
                 raise ValueError(f"Cost centre {d['cost_centre']} is already used by another project.")
         pid = data.get("id")
         if pid:
-            old = self.get_project(pid) or {}
+            old = self._still_there("project", self.get_project(pid))
             changes = _diff(old, d, PROJECT_FIELDS)
             if changes:
                 sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
@@ -616,7 +626,7 @@ class Database:
         cid = data.get("id")
         with self.change():
             if cid:
-                old = self.get_cabinet(cid) or {}
+                old = self._still_there("Cabinet decision", self.get_cabinet(cid), data.get("updated_at"))
                 changes = _diff(old, d, CABINET_FIELDS)
                 sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
                 self.conn.execute(f"UPDATE cabinet SET {sets} WHERE id=?", [*d.values(), _now(), self.user, cid])
@@ -664,6 +674,8 @@ class Database:
         cid = data.get("id")
         with self.change():
             if cid:
+                self._still_there("cadre line", self._one("SELECT * FROM cadre WHERE id=?", (cid,)),
+                                  data.get("updated_at"))
                 sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
                 self.conn.execute(f"UPDATE cadre SET {sets} WHERE id=?", [*d.values(), _now(), self.user, cid])
                 self.audit("Cadre updated", "cadre", cid, f"{d['designation']}: {d['approved']}", commit=False)
@@ -698,7 +710,7 @@ class Database:
         cid = data.get("id")
         with self.change():
             if cid:
-                old = self.get_circular(cid) or {}
+                old = self._still_there("circular", self.get_circular(cid), data.get("updated_at"))
                 changes = _diff(old, d, CIRCULAR_FIELDS)
                 sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
                 self.conn.execute(f"UPDATE circulars SET {sets} WHERE id=?", [*d.values(), _now(), self.user, cid])
@@ -967,6 +979,7 @@ class Database:
                    f"{ref}: {logic.fmt_date(d.get('start_date'))} – {logic.fmt_date(d.get('end_date'))}", commit=False)
         return xid
 
+    @_one_change
     def update_extension(self, xid, data: dict, expected_updated_at=None) -> list[str]:
         self.require("ext_create")
         old = self.get_extension(xid)
@@ -981,10 +994,9 @@ class Database:
             d["salary"] = logic.to_num(d["salary"])
         changes = _diff(old, d, EXT_EDIT_FIELDS)
         if changes:
-            with self.change():
-                sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
-                self.conn.execute(f"UPDATE extensions SET {sets} WHERE id=?", [*d.values(), _now(), self.user, xid])
-                self._ext_log(xid, "Edited", old["status"], old["status"], "\n".join(changes))
+            sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
+            self.conn.execute(f"UPDATE extensions SET {sets} WHERE id=?", [*d.values(), _now(), self.user, xid])
+            self._ext_log(xid, "Edited", old["status"], old["status"], "\n".join(changes))
         return changes
 
     def attach_request_letter(self, xid, src: str) -> int:
@@ -1055,6 +1067,8 @@ class Database:
             if not ext.get("start_date") or not ext.get("end_date"):
                 raise ValueError("Enter the extension period first.")
             sets.update(submitted_by=self.user, submitted_at=now, current_end=emp.get("contract_end"))
+            if "warnings" in extra:            # the notes the officer submits it with, for the deciding officers
+                sets["warnings"] = extra["warnings"] or None
             if to == "Recommended":       # a Project Director's own request is their recommendation
                 sets.update(status=to, recommended_by=self.user, recommended_at=now)
         elif action in ("recommend", "not_recommend"):

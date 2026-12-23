@@ -2,11 +2,12 @@
 cadre (MSD / DMS) and circulars, which the Approvals & Circulars page uses too."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QTabWidget,
+                               QVBoxLayout, QWidget)
 
 from . import logic, theme
 from .dialogs import (AppDialog, DocumentsPanel, FormGrid, ProjectChecklist, ask, combo, combo_value, error, info,
-                      set_combo)
+                      save_first, set_combo)
 from .widgets import DataTable, DateField, icon_button
 
 PROJECT_STATUS = ["Ongoing", "Completed", "Suspended", "Proposed"]
@@ -130,15 +131,7 @@ class ProjectDialog(AppDialog):
     def _load(self):
         p = self.p
         for k, w in self.f.items():
-            v = p.get(k)
-            if isinstance(w, DateField):
-                w.set_value(v)
-            elif isinstance(w, QPlainTextEdit):
-                w.setPlainText(v or "")
-            elif hasattr(w, "setCurrentIndex"):
-                set_combo(w, v if v else ("Ongoing" if k == "status" else None))
-            else:
-                w.setText(v or "")
+            self._put(w, k, p.get(k))
             if isinstance(w, DateField):
                 w.set_read_only(not self.can_edit)
             elif isinstance(w, (QLineEdit, QPlainTextEdit)):
@@ -185,12 +178,13 @@ class ProjectDialog(AppDialog):
         d = self._collect()
         if not self.guide.require():
             return False
-        if d.get("closing_date") != self._original.get("closing_date"):
+        if self.pid:            # only what was changed here: a change made on another PC meanwhile stays
+            d = {k: v for k, v in d.items() if v != self._original.get(k)}
+        if "closing_date" in d and d["closing_date"] != self._original.get("closing_date"):
             d["closing_source"] = f"Entered by {self.db.user}"
         try:
             self.pid = self.db.save_project({**d, "id": self.pid})
         except Exception as e:  # noqa: BLE001
-            self.db.conn.rollback()
             error(self, "Not saved", e)
             return False
         self.main.reload()
@@ -202,10 +196,8 @@ class ProjectDialog(AppDialog):
 
     def reject(self):
         if self.can_edit and self._collect() != self._original:
-            if ask(self, "Unsaved changes", "Save the changes to this project?", yes="Save"):
-                if not self._save():
-                    return
-            elif not ask(self, "Discard changes", "Close without saving?", yes="Discard", danger=True):
+            c = save_first(self, "Save the changes to this project?" if self.pid else "Save this new project?")
+            if c is None or (c == "save" and not self._save()):
                 return
         super().reject()
 
@@ -223,11 +215,34 @@ class ProjectDialog(AppDialog):
         super().reject()
 
     def _after(self):
+        """A decision or cadre line changed: show it. What is typed in the Details tab and not saved yet stays."""
         self.main.reload()
+        typed = {k: v for k, v in self._collect().items() if self.can_edit and v != self._original.get(k)}
         self.p = self.db.get_project(self.pid) or self.p
         cur = self.tabs.currentIndex()
         self._load()
+        for k, v in typed.items():
+            self._put(self.f[k], k, v)
         self.tabs.setCurrentIndex(cur)
+
+    @staticmethod
+    def _put(w, k, v):
+        if isinstance(w, DateField):
+            w.set_value(v)
+        elif isinstance(w, QPlainTextEdit):
+            w.setPlainText(v or "")
+        elif hasattr(w, "setCurrentIndex"):
+            set_combo(w, v if v else ("Ongoing" if k == "status" else None))
+        else:
+            w.setText(v or "")
+
+    def _remove(self, fn, row):
+        try:
+            fn(row["id"])
+        except Exception as e:  # noqa: BLE001
+            error(self, "Not deleted", e)
+            return
+        self._after()
 
     def _edit_cabinet(self, row):
         if CabinetDialog(self.main, row, project_id=self.pid).exec():
@@ -235,8 +250,7 @@ class ProjectDialog(AppDialog):
 
     def _del_cabinet(self, row):
         if ask(self, "Delete", f"Delete Cabinet decision <b>{row.get('ref_no') or ''}</b>?", yes="Delete", danger=True):
-            self.db.delete_cabinet(row["id"])
-            self._after()
+            self._remove(self.db.delete_cabinet, row)
 
     def _edit_cadre(self, row):
         if CadreDialog(self.main, row, project_id=self.pid).exec():
@@ -244,8 +258,7 @@ class ProjectDialog(AppDialog):
 
     def _del_cadre(self, row):
         if ask(self, "Delete", f"Delete the cadre line <b>{row.get('designation')}</b>?", yes="Delete", danger=True):
-            self.db.delete_cadre(row["id"])
-            self._after()
+            self._remove(self.db.delete_cadre, row)
 
 
 # ======================================================================================
@@ -257,7 +270,24 @@ class _RecordDialog(AppDialog):
         self.docs = DocumentsPanel(self.main, self.owner_type, rid, can_edit=self.can_edit,
                                    default_type="Cabinet decision" if self.owner_type == "cabinet" else "Circular")
         self.docs.setMinimumHeight(170)
+        self.watch_unsaved()                    # ask before closing with changes not saved
         return self.docs
+
+    def _saved_new(self, row, text):
+        """First save of a new record: the window stays open, so that its documents can be attached."""
+        self.row = row
+        self.docs.set_owner(row["id"])
+        self.mark_saved()
+        self.b_cancel.setText("Close")
+        self.main.toast(text)
+
+    def reject(self):
+        if not self.may_close():
+            return
+        if self.row.get("id") and self.can_edit:
+            self.accept()          # saved, or documents added, in this window: let the caller refresh
+        else:
+            QDialog.reject(self)
 
 
 class CabinetDialog(_RecordDialog):
@@ -294,7 +324,7 @@ class CabinetDialog(_RecordDialog):
         self.project.setEnabled(self.can_edit)
         for w in (self.date, self.until):
             w.set_read_only(not self.can_edit)
-        self.add_button("Close" if not self.can_edit else "Cancel", slot=self.reject)
+        self.b_cancel = self.add_button("Close" if not self.can_edit else "Cancel", slot=self.reject)
         if self.can_edit:
             self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
         self.guide.track(self.ref, "Decision No. (or the decision date)", rule=lambda: bool(
@@ -306,25 +336,17 @@ class CabinetDialog(_RecordDialog):
             return
         d = {"id": self.row.get("id"), "project_id": self.project.currentData() or None, "ref_no": self.ref.text(),
              "decision_date": self.date.value(), "subject": self.subject.text(), "approved_until": self.until.value(),
-             "approved_cost": self.cost.text(), "notes": self.notes.toPlainText()}
+             "approved_cost": self.cost.text(), "notes": self.notes.toPlainText(),
+             "updated_at": self.row.get("updated_at")}
         try:
             rid = self.db.save_cabinet(d)
         except Exception as e:  # noqa: BLE001
-            self.db.conn.rollback()
             error(self, "Not saved", e)
             return
         if not self.row.get("id"):
-            self.row["id"] = rid
-            self.docs.set_owner(rid)
-            self.main.toast("Cabinet decision saved – you can attach the documents now")
+            self._saved_new(self.db.get_cabinet(rid), "Cabinet decision saved – you can attach the documents now")
             return
         self.accept()
-
-    def reject(self):
-        if self.row.get("id") and self.can_edit and not self.result():
-            self.accept()          # saved earlier in this window: let the caller refresh
-            return
-        super().reject()
 
 
 class CadreDialog(AppDialog):
@@ -361,9 +383,9 @@ class CadreDialog(AppDialog):
             self.db.save_cadre({"id": self.row.get("id"), "project_id": self.project.currentData(),
                                 "designation": combo_value(self.desig), "approved": self.approved.value(),
                                 "approval_ref": self.ref.text(), "approval_date": self.adate.value(),
-                                "valid_until": self.valid.value(), "notes": self.notes.text()})
+                                "valid_until": self.valid.value(), "notes": self.notes.text(),
+                                "updated_at": self.row.get("updated_at")})
         except Exception as e:  # noqa: BLE001
-            self.db.conn.rollback()
             error(self, "Not saved", e)
             return
         self.accept()
@@ -398,7 +420,7 @@ class CircularDialog(_RecordDialog):
         right = QVBoxLayout()
         right.addWidget(QLabel("<b>Applies to</b>"))
         self.applies = ProjectChecklist(main.visible_projects(), scope_ids(r.get("project_ids")),
-                                        all_label="All project staff")
+                                        all_label="All project staff", other=main.projects)
         right.addWidget(self.applies, 1)
         top.addLayout(right, 2)
         self.body.addLayout(top)
@@ -410,7 +432,7 @@ class CircularDialog(_RecordDialog):
         for w in (self.issuer, self.category, self.status, self.applies):
             w.setEnabled(self.can_edit)
         self.idate.set_read_only(not self.can_edit)
-        self.add_button("Close" if not self.can_edit else "Cancel", slot=self.reject)
+        self.b_cancel = self.add_button("Close" if not self.can_edit else "Cancel", slot=self.reject)
         if self.can_edit:
             self.add_button("Save", "save", kind="primary", slot=self._save, default=True)
         self.guide.track(self.number, "Circular No. (or the subject)", rule=lambda: bool(
@@ -423,22 +445,14 @@ class CircularDialog(_RecordDialog):
         d = {"id": self.row.get("id"), "number": self.number.text(), "issued_by": combo_value(self.issuer),
              "issue_date": self.idate.value(), "subject": self.subject.text(), "category": combo_value(self.category),
              "status": self.status.currentData(), "superseded_by": self.superseded.text(),
-             "project_ids": self.applies.selected(), "summary": self.summary.toPlainText()}
+             "project_ids": self.applies.selected(), "summary": self.summary.toPlainText(),
+             "updated_at": self.row.get("updated_at")}
         try:
             rid = self.db.save_circular(d)
         except Exception as e:  # noqa: BLE001
-            self.db.conn.rollback()
             error(self, "Not saved", e)
             return
         if not self.row.get("id"):
-            self.row["id"] = rid
-            self.docs.set_owner(rid)
-            self.main.toast("Circular saved – you can attach the PDF now")
+            self._saved_new(self.db.get_circular(rid), "Circular saved – you can attach the PDF now")
             return
         self.accept()
-
-    def reject(self):
-        if self.row.get("id") and self.can_edit and not self.result():
-            self.accept()
-            return
-        super().reject()

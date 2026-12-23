@@ -103,14 +103,35 @@ class StaffPage(Page):
     def set_drill(self, title, predicate):
         self._drill_pred = predicate
         self.drill.set(title)
-        self.f_show.blockSignals(True)
-        self.f_show.setCurrentIndex(1)      # all records – the drill decides
-        self.f_show.blockSignals(False)
+        self._show(1)                       # all records – the link decides which
         self.search.clear()
         self._apply()
 
+    def _show(self, index):
+        """Chooses what is shown, without a designation or PMU filter left from before."""
+        for box, i in ((self.f_show, index), (self.f_desig, 0), (self.f_pmu, 0)):
+            box.blockSignals(True)
+            box.setCurrentIndex(i)
+            box.blockSignals(False)
+
+    def show_active(self):
+        self._drill_pred = None
+        self.drill.hide()
+        self._show(0)
+        self.search.clear()
+        self._apply()
+
+    def find(self, text):
+        """Lists the staff the text matches, also those who have left when no active one matches."""
+        self.show_active()
+        self.search.setText(text)
+        if not self.table.visible_rows():
+            self._show(1)
+            self._apply()
+
     def _clear_drill(self):
         self._drill_pred = None
+        self.drill.hide()
         self.f_show.setCurrentIndex(0)
         self._apply()
 

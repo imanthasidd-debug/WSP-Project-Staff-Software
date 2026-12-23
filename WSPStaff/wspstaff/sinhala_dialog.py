@@ -252,19 +252,18 @@ class SinhalaFillDialog(AppDialog):
                 names[e["id"]] = v
         n = 0
         try:
-            for e in self.rows:
-                upd = {}
-                if e["id"] in names:
-                    upd["name_si"] = names[e["id"]]
-                if e["id"] in des:
-                    upd["designation_si"] = des[e["id"]]
-                if upd:
-                    upd["id"] = e["id"]
-                    self.db.save_employee(upd, action="Sinhala details filled", commit=False)
-                    n += 1
-            self.db.conn.commit()
+            with self.db.change():
+                for e in self.rows:
+                    upd = {}
+                    if e["id"] in names:
+                        upd["name_si"] = names[e["id"]]
+                    if e["id"] in des:
+                        upd["designation_si"] = des[e["id"]]
+                    if upd:
+                        upd["id"] = e["id"]
+                        self.db.save_employee(upd, action="Sinhala details filled")
+                        n += 1
         except Exception as ex:  # noqa: BLE001
-            self.db.conn.rollback()
             error(self, "Not saved", ex)
             return
         self.main.toast(f"Sinhala details saved for {n} staff member{'s' if n != 1 else ''}")

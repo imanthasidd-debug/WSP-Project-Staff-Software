@@ -192,8 +192,11 @@ class SettingsPage(Page):
         if os.path.abspath(dest) == os.path.abspath(db.path):
             return
         if os.path.exists(dest):
-            if ask(self, "A database is already there", f"<b>{dest}</b> already exists. Open it instead of copying "
-                   "yours there?", yes="Open it"):
+            def when(p):
+                return f"{datetime.fromtimestamp(os.path.getmtime(p)):%d %b %Y at %H:%M}"
+            if ask(self, "A database is already there", f"<b>{dest}</b> already exists (last changed {when(dest)}; the "
+                   f"one in use now was last changed {when(db.path)}).<br><br>Open it instead of copying yours there? "
+                   "The two are separate: what is only in the present one is not in it.", yes="Open it"):
                 self.main.open_database(dest)
             return
         if not ask(self, "Move to shared folder", f"Copy the database, its documents and letter formats to "
@@ -201,11 +204,12 @@ class SettingsPage(Page):
                    "<b>Open another database</b>. The present copy is kept as it is.", yes="Copy and switch"):
             return
         try:
-            db.backup_to(dest)
+            # the files first: if something fails there is no database there yet that could be opened without them
             for sub in (os.path.basename(db.documents_dir), os.path.basename(db.templates_dir)):
                 src = os.path.join(db.folder, sub)
                 if os.path.isdir(src):
                     shutil.copytree(src, os.path.join(folder, sub), dirs_exist_ok=True)
+            db.backup_to(dest)
         except Exception as e:  # noqa: BLE001
             error(self, "Copy failed", e)
             return
@@ -231,16 +235,17 @@ class SettingsPage(Page):
             return
         if not ask(self, "Restore", f"Replace <b>all</b> data with the backup<br><code>{os.path.basename(path)}</code>?"
                    "<br><br>The present data is saved first as a safety copy in the backups folder. Other users "
-                   "should close the program first. Documents are not changed.", yes="Restore", danger=True):
+                   "should close the program first. Documents are not changed. You sign in again afterwards.",
+                   yes="Restore", danger=True) or not self.main.leave_ok("Go on without saving"):
             return
         try:
             safety = self.main.db.restore_from(path)
         except Exception as e:  # noqa: BLE001
             error(self, "Restore failed", e)
             return
-        info(self, "Restored", f"The data was restored. The previous data was saved as<br><code>{safety}</code>",
-             kind="success")
-        self.main.reload()
+        info(self, "Restored", f"The data was restored. The previous data was saved as<br><code>{safety}</code><br><br>"
+             "Please sign in with your user name and password as they were in that backup.", kind="success")
+        self.main.ctrl.sign_out()              # the users and authority levels are those of the backup now
 
     def _open_backups(self):
         os.makedirs(self.main.db.backups_dir, exist_ok=True)
@@ -327,8 +332,15 @@ class SettingsPage(Page):
             self._save_update_folder()
 
     def _save_update_folder(self):
-        self.main.db.set_meta("update_folder", self.upd_folder.text().strip())
-        self.main.db.audit("Update folder set", "settings", None, self.upd_folder.text().strip())
+        folder = self.upd_folder.text().strip()
+        try:
+            with self.main.db.change():
+                self.main.db.set_meta("update_folder", folder)
+                self.main.db.audit("Update folder set", "settings", None, folder)
+        except Exception as e:  # noqa: BLE001
+            error(self, "Not saved", e)
+            return
+        self._upd_loaded = folder
         self.main.toast("Update folder saved")
 
     # ================================================================== rules
@@ -369,7 +381,12 @@ class SettingsPage(Page):
             out.append("Rules")
         if hasattr(self, "_let_loaded") and self._let_now() != self._let_loaded:
             out.append("Letters (letter head and signature)")
+        if self._upd_typed():
+            out.append("Program updates (update folder)")
         return out
+
+    def _upd_typed(self) -> bool:
+        return self.upd_folder.text().strip() != getattr(self, "_upd_loaded", "")
 
     def _save_rules(self):
         r = {}
@@ -517,6 +534,14 @@ class SettingsPage(Page):
                                empty_title="Nothing logged", empty_text="")
         lay.addWidget(self.audit, 1)
         self.audit_idx = self.tabs.addTab(w, "Audit log")
+        self._audit_old = True
+        self.tabs.currentChanged.connect(self._show_audit)
+
+    def _show_audit(self, *_):
+        """The log can be long: it is read when its tab is opened, not each time anything changes."""
+        if self._audit_old and self.tabs.currentIndex() == self.audit_idx and self.main.can("audit"):
+            self._audit_old = False
+            self._load_audit()
 
     def _load_audit(self):
         rows = self.main.db.list_audit(limit=20000)
@@ -567,7 +592,9 @@ class SettingsPage(Page):
         self.b_import.setVisible(m.can("import"))
         self.b_si.setVisible(m.can("edit_staff"))
         self.update_card.setVisible(admin)
-        self.upd_folder.setText(db.get_meta("update_folder") or "")
+        if not self._upd_typed():
+            self._upd_loaded = db.get_meta("update_folder") or ""
+            self.upd_folder.setText(self._upd_loaded)
         self.show_backups()
         # the boxes are refilled from the database only when they hold no unsaved changes: the page is refreshed
         # whenever anything changes (also on another PC), and what an officer is typing must not be wiped
@@ -615,8 +642,8 @@ class SettingsPage(Page):
                             f"({logic.ROLES.get(lvl)}). " + ("" if m.can("users") else
                                                             "Only the System Administrator manages users."))
         self.tabs.setTabVisible(self.audit_idx, m.can("audit"))
-        if m.can("audit"):
-            self._load_audit()
+        self._audit_old = True
+        self._show_audit()
         self.about_lbl.setText(
             f"For the {theme.ORG_NAME} – Water Supply Projects: project staff records, contract extensions with "
             "recommendation and approval by authority level, Cabinet decisions, MSD / DMS circulars, letters and "
