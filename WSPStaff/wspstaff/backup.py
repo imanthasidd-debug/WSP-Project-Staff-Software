@@ -95,7 +95,7 @@ def verify(path: str) -> dict:
         con.close()
 
 
-def _copy_db(db_path: str, dest: str):
+def copy_db(db_path: str, dest: str):
     """A consistent copy of the database (also while others are using it), checked, then put in place in one step
     so that an existing file is never left half written."""
     tmp = f"{dest}.{uuid.uuid4().hex[:8]}.part"
@@ -126,7 +126,7 @@ def make_backup(db_path: str, name: str | None = None) -> str:
     bdir = backups_dir(db_path)
     os.makedirs(bdir, exist_ok=True)
     dest = os.path.join(bdir, name or f"{BAK_PREFIX}{date.today():%Y-%m-%d}.db")
-    _copy_db(db_path, dest)
+    copy_db(db_path, dest)
     if not name:
         prune(bdir)
     _clear_parts(bdir)

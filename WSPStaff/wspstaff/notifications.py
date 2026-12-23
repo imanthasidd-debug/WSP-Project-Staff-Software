@@ -39,6 +39,11 @@ GROUP_OVER = 3          # more new staff than this for one condition → one gro
 def check_conditions(db, employees, projects: dict, extensions, rules, today: date | None = None) -> int:
     """Raises condition alerts that were not raised before. `employees` are enriched rows (all, not
     scope-filtered). Returns the number of notifications added."""
+    with db.change():                  # an alert is remembered as raised only together with its notification
+        return _raise_alerts(db, employees, projects, extensions, rules, today)
+
+
+def _raise_alerts(db, employees, projects, extensions, rules, today) -> int:
     today = today or date.today()
     found = defaultdict(list)          # (kind, title-template, min_level, project) -> [(key, emp)]
     open_ext = {x["employee_id"] for x in extensions if x["status"] in logic.EXT_OPEN}
@@ -121,7 +126,6 @@ def check_conditions(db, employees, projects: dict, extensions, rules, today: da
                   min_level=3 if x["status"] == "Submitted" else 4, project_id=e.get("project_id"),
                   link_type="extension", link_id=x["id"], commit=False)
         added += 1
-    db.conn.commit()
     return added
 
 

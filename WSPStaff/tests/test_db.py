@@ -261,6 +261,7 @@ def test_older_database_is_migrated(tmp_path):
     for table, col, *_kind in ADDED_COLUMNS:
         db.conn.execute(f"ALTER TABLE {table} DROP COLUMN {col}")
     db.set_meta("schema_version", 1)
+    db.conn.commit()                        # the plain SQL above
     db.close()
     db = Database(path)
     assert "name_si" in {r[1] for r in db.conn.execute("PRAGMA table_info(employees)")}

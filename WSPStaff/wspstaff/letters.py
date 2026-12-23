@@ -300,12 +300,14 @@ _SI_COUNT = {1: "එක", 2: "දෙක", 3: "තුන", 4: "හතර", 5: "�
 
 def period_si(a, b) -> str:
     """A contract period in Sinhala as the appointment letter writes it: වසරක, මාස හයක, වසර දෙකක …
-    (`b` is the last day of the contract)."""
+    (`b` is the last day of the contract). Empty when it is not a number of whole months (a day more or less does
+    not matter): the officer types it, so that a letter never states a rounded period."""
     a, b = logic.to_date(a), logic.to_date(b)
     if not a or not b or b < a:
         return ""
-    months = round(((b + timedelta(days=1)) - a).days / 30.4375)
-    if months <= 0:
+    after = b + timedelta(days=1)
+    months = round((after - a).days / 30.4375)
+    if months <= 0 or abs((logic.add_months(a, months) - after).days) > 1:
         return ""
     if months % 12 == 0:
         y = months // 12
@@ -427,7 +429,7 @@ def context(db, emp: dict, project: dict | None = None, ext: dict | None = None,
         "pmu_om": emp.get("pmu_om"), "personal_file_no": emp.get("personal_file_no"),
         "appointment_basis": emp.get("appointment_basis"), "appointment_date": f(emp.get("appointment_date")),
         "duty_report_date": f(emp.get("duty_report_date")), "contract_end": f(emp.get("contract_end")),
-        "service_period": logic.fmt_period(emp.get("duty_report_date"), date.today()),
+        "service_period": logic.fmt_period(emp.get("duty_report_date"), logic.service_until(emp, date.today())),
         "salary": logic.fmt_money(sal) if sal else None,
         "current_salary": logic.fmt_money(emp.get("current_salary")) if emp.get("current_salary") else None,
         "salary_scale": (ext or {}).get("salary_scale") or emp.get("salary_scale"),

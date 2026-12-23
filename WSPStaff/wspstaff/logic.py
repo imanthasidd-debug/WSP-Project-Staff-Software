@@ -132,6 +132,8 @@ def allowed_actions(ext: dict, level: int, username: str, rules: dict | None = N
                                                                 (ext.get("created_by") or "").lower())):
                 continue      # a Project Director's own request: they, its preparer or an approving officer withdraw it
         out.append(key)
+    if "return_app" in out:           # no recommendation step: the approving officer decides, with one 'Return' button
+        out = [k for k in out if k not in ("return_rec", "recommend", "not_recommend")]
     return out
 
 
@@ -151,7 +153,10 @@ def sod_conflict(ext: dict, action: str, username: str, rules: dict | None = Non
                                                                         "not_recommend"):
         return None
     u = (username or "").lower()
-    if u and u == (ext.get("submitted_by") or ext.get("created_by") or "").lower():
+    own = {(ext.get("submitted_by") or ext.get("created_by") or "").lower()}
+    if action in ("approve", "reject"):           # also when someone else submitted what this officer prepared
+        own.add((ext.get("created_by") or "").lower())
+    if u and u in own:
         return "You prepared/submitted this request, so another officer must take this decision."
     if action in ("approve", "reject") and u and u == (ext.get("recommended_by") or "").lower():
         return "You recommended this request, so another officer must approve or reject it."
@@ -301,6 +306,9 @@ def nic_info(nic) -> dict:
     else:
         out["error"] = "not a valid NIC number (9 digits + V/X, or 12 digits)"
         return out
+    if not 1900 <= year <= date.today().year:
+        out["error"] = "the birth year in the NIC is not possible"
+        return out
     gender = "Male"
     if days > 500:
         gender, days = "Female", days - 500
@@ -313,13 +321,22 @@ def nic_info(nic) -> dict:
         m += 1
     try:
         dob = date(year, m + 1, days)
+        out["normalized"] = s if out["error"] is None else out["normalized"]
     except ValueError:                              # 29 Feb in a non-leap year
         dob = None
-    out.update(dob=dob, gender=gender, kind=kind)
-    if out["error"] is None:
-        out["valid"] = True
         out["normalized"] = s
+        out["error"] = out["error"] or f"it gives 29 February {year}, a day that did not exist"
+    out.update(dob=dob, gender=gender, kind=kind, valid=out["error"] is None)
     return out
+
+
+def nic_key(nic) -> str | None:
+    """The same key for the old and the new number of one person (851234567V and 198512304567), to find a staff
+    member or a duplicate whichever of the two was typed. None when it is not a NIC number."""
+    n = nic_info(nic)["normalized"]
+    if not n:
+        return None
+    return n if len(n) == 12 else f"19{n[:5]}0{n[5:9]}"
 
 
 def mask_nic(nic) -> str:
@@ -431,7 +448,7 @@ def data_issues(emp: dict, today: date, dup_nic: set | None = None, dup_no: set 
             out.append(f"Date of birth ({fmt_date(dob)}) does not match the NIC ({fmt_date(ni['dob'])})")
         if ni["gender"] and emp.get("gender") and emp["gender"] != ni["gender"]:
             out.append(f"Gender does not match the NIC ({ni['gender']})")
-        if dup_nic and ni["normalized"] in dup_nic:
+        if dup_nic and nic_key(nic) in dup_nic:
             out.append("The same NIC is recorded for another employee")
     if not dob:
         out.append("Date of birth is missing")
@@ -450,6 +467,12 @@ def data_issues(emp: dict, today: date, dup_nic: set | None = None, dup_no: set 
     return out
 
 
+def service_until(emp: dict, today: date) -> date | None:
+    """The day the length of service is counted to: today, or for a staff member who has left the day they left
+    (None when that day is not recorded)."""
+    return today if (emp.get("status") or "Active") == "Active" else to_date(emp.get("status_date"))
+
+
 def enrich(emp: dict, today: date, rules: dict, projects: dict, dup_nic=None, dup_no=None) -> dict:
     """Adds computed '_' fields used by tables, filters and My work."""
     e = dict(emp)
@@ -465,8 +488,9 @@ def enrich(emp: dict, today: date, rules: dict, projects: dict, dup_nic=None, du
     e["_limit_iso"] = e["_limit"].isoformat() if e["_limit"] else None
     e["_days_left"] = (end - today).days if end else None
     e["_state"] = contract_state(e, today, rules)
-    e["_service"] = years_between(e.get("duty_report_date"), today)
-    e["_service_txt"] = fmt_period(e.get("duty_report_date"), today)
+    last = service_until(e, today)
+    e["_service"] = years_between(e.get("duty_report_date"), last)
+    e["_service_txt"] = fmt_period(e.get("duty_report_date"), last)
     e["_issues"] = data_issues(e, today, dup_nic, dup_no)
     close = to_date(p.get("closing_date"))
     e["_beyond_project"] = bool(end and close and end > close)
@@ -480,9 +504,9 @@ def enrich(emp: dict, today: date, rules: dict, projects: dict, dup_nic=None, du
 
 
 def duplicates(emps: list[dict]) -> tuple[set, set]:
-    """(duplicate normalised NICs, duplicate employee numbers) among active records."""
+    """(duplicate NICs as nic_key, duplicate employee numbers) among active records."""
     from collections import Counter
-    nics = Counter(nic_info(e.get("nic"))["normalized"] for e in emps if e.get("nic"))
+    nics = Counter(nic_key(e.get("nic")) for e in emps if e.get("nic"))
     nos = Counter(e.get("emp_no") for e in emps if e.get("emp_no"))
     return ({k for k, v in nics.items() if k and v > 1}, {k for k, v in nos.items() if v > 1})
 

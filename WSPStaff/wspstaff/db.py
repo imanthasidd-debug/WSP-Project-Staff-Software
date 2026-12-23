@@ -7,6 +7,7 @@ next to it. SQLite's default rollback journal is used (not WAL), which is the sa
 Windows network shares."""
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ import secrets
 import shutil
 import logging
 import sqlite3
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 from . import backup, logic
@@ -197,6 +199,15 @@ def _ver(v) -> tuple:
         return (0,)
 
 
+def _one_change(fn):
+    """For methods that change the data: all of it is saved, or nothing (see Database.change)."""
+    @functools.wraps(fn)
+    def run(self, *args, **kw):
+        with self.change(kw.get("commit", True)):
+            return fn(self, *args, **kw)
+    return run
+
+
 class Database:
     def __init__(self, path: str):
         self.path = os.path.abspath(path)
@@ -205,17 +216,40 @@ class Database:
         self.conn = sqlite3.connect(self.path, timeout=20)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys=OFF")
+        self.user = "system"          # set after sign-in
+        self.level = 5
+        self._prepare()
+
+    def _prepare(self):
+        """Creates the tables of a new file, or brings an older one (also a restored backup) up to date."""
         self.conn.executescript(SCHEMA)
         if not self.get_meta("schema_version"):
-            self.set_meta("schema_version", SCHEMA_VERSION)
-            self.set_meta("created_at", _now())
+            self.set_meta("schema_version", SCHEMA_VERSION, commit=False)
+            self.set_meta("created_at", _now(), commit=False)
         else:
             self._migrate()
         if _ver(VERSION) > _ver(self.get_meta("app_version_max")):
             self.set_meta("app_version_max", VERSION, commit=False)
         self.conn.commit()
-        self.user = "system"          # set after sign-in
-        self.level = 5
+
+    @contextmanager
+    def change(self, commit=True):
+        """A change to the data that is saved as a whole or not at all. No other PC can write between its first read
+        and its last write; when something fails everything is undone, so that a failed change never stays open (it
+        would lock a shared database for the others and stop the automatic drafts). Inside a larger change it is
+        part of that one. With commit=False the caller saves it."""
+        if self.conn.in_transaction:
+            yield
+            return
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            if commit and self.conn.in_transaction:
+                self.conn.commit()
+        except BaseException:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
 
     def _backup_before_update(self) -> str | None:
         """The first time a newer version of the program opens a database, a copy of it is kept as it was."""
@@ -308,11 +342,10 @@ class Database:
         r = self.conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
         return r[0] if r else default
 
+    @_one_change
     def set_meta(self, key, value, commit=True):
         self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)",
                           (key, "" if value is None else str(value)))
-        if commit:
-            self.conn.commit()
 
     def rules(self) -> dict:
         out = dict(logic.DEFAULT_RULES)
@@ -325,6 +358,7 @@ class Database:
                     pass
         return out
 
+    @_one_change
     def set_rules(self, rules: dict):
         self.require("settings")
         old = self.rules()
@@ -334,14 +368,12 @@ class Database:
                 self.set_meta(f"rule_{k}", int(v), commit=False)
         if changes:
             self.audit("Rules changed", "settings", None, "\n".join(changes), commit=False)
-        self.conn.commit()
 
     # ------------------------------------------------------------------ audit
+    @_one_change
     def audit(self, action, entity=None, entity_id=None, details="", commit=True, user=None):
         self.conn.execute("INSERT INTO audit (ts, user, action, entity, entity_id, details) VALUES (?,?,?,?,?,?)",
                           (_now(), user or self.user, action, entity, entity_id, details or ""))
-        if commit:
-            self.conn.commit()
 
     def list_audit(self, limit=5000, entity=None, entity_id=None) -> list[dict]:
         sql, args = "SELECT * FROM audit", []
@@ -389,10 +421,12 @@ class Database:
             raise ValueError("Choose an authority level.")
         uid = data.get("id")
         scope = ",".join(str(int(x)) for x in (data.get("scope") or []) if str(x).strip())
-        with self.conn:
+        with self.change():
+            if self._one("SELECT id FROM users WHERE username=? AND id<>?", (uname, uid or 0)):
+                raise ValueError(f"The user name '{uname}' is already used. Choose another one.")
             if uid:
                 old = self.get_user(uid) or {}
-                if old.get("level") == 5 and (level != 5 or not data.get("active", 1)) and self._admins() <= 1:
+                if old.get("level") == 5 and old.get("active") and (level != 5 or not data.get("active", 1)) and self._admins() <= 1:
                     raise ValueError("At least one active System Administrator is needed.")
                 self.conn.execute("UPDATE users SET username=?, full_name=?, designation=?, level=?, scope=?, active=? "
                                   "WHERE id=?", (uname, data.get("full_name"), data.get("designation"), level, scope,
@@ -437,13 +471,13 @@ class Database:
             raise ValueError("The present password is not correct.")
         if old == new:
             raise ValueError("Choose a password that is different from the present one.")
-        with self.conn:
+        with self.change():
             self._set_pw(uid, new, must_change=False)
             self.audit("Password changed", "user", uid, r["username"], commit=False)
 
     def reset_password(self, uid, new: str):
         self.require("users")
-        with self.conn:
+        with self.change():
             self._set_pw(uid, new, must_change=True)
             self.audit("Password reset", "user", uid, "", commit=False)
 
@@ -459,13 +493,18 @@ class Database:
         if not secrets.compare_digest(hash_password(password, r["salt"]), r["pw_hash"]):
             failed = (r["failed"] or 0) + 1
             lock = (datetime.now() + timedelta(minutes=10)).isoformat(timespec="seconds") if failed >= 5 else None
-            self.conn.execute("UPDATE users SET failed=?, locked_until=? WHERE id=?", (0 if lock else failed, lock, r["id"]))
-            self.audit("Sign-in failed", "user", r["id"], "account locked for 10 minutes" if lock else "",
-                       user=r["username"])
+            with self.change():
+                self.conn.execute("UPDATE users SET failed=?, locked_until=? WHERE id=?",
+                                  (0 if lock else failed, lock, r["id"]))
+                self.audit("Sign-in failed", "user", r["id"], "account locked for 10 minutes" if lock else "",
+                           user=r["username"], commit=False)
+            if lock:
+                return None, f"Too many wrong passwords – the account is locked until {lock[11:16]}."
             return None, "The user name or password is not correct."
-        self.conn.execute("UPDATE users SET last_login=?, failed=0, locked_until=NULL WHERE id=?", (_now(), r["id"]))
+        with self.change():
+            self.conn.execute("UPDATE users SET last_login=?, failed=0, locked_until=NULL WHERE id=?", (_now(), r["id"]))
+            self.audit("Signed in", "user", r["id"], logic.ROLES.get(r["level"], ""), user=r["username"], commit=False)
         self.set_session(r["username"], r["level"])
-        self.audit("Signed in", "user", r["id"], logic.ROLES.get(r["level"], ""))
         u = {k: r[k] for k in ("id", "username", "full_name", "designation", "level", "scope", "must_change")}
         u["scope_ids"] = scope_ids(r["scope"])
         return u, None
@@ -486,6 +525,7 @@ class Database:
             return self._one("SELECT * FROM projects WHERE lower(trim(name))=lower(trim(?))", (name,))
         return None
 
+    @_one_change
     def save_project(self, data: dict, commit=True) -> int:
         self.require("edit_projects")
         d = {k: _clean_value(k, data.get(k)) for k in PROJECT_FIELDS if k in data}
@@ -509,8 +549,6 @@ class Database:
                                     [*d.values(), _now(), _now(), self.user])
             pid = cur.lastrowid
             self.audit("Project added", "project", pid, d.get("name") or "", commit=False)
-        if commit:
-            self.conn.commit()
         return pid
 
     def delete_project(self, pid):
@@ -519,12 +557,17 @@ class Database:
         if n:
             raise ValueError(f"{n} employee(s) belong to this project. Move them to another project first.")
         p = self.get_project(pid) or {}
-        with self.conn:
+        with self.change():
+            files = self._delete_docs("project", pid)
+            for c in self.list_cabinet(pid):
+                files += self._delete_docs("cabinet", c["id"])
             for t in ("cabinet", "cadre"):
                 self.conn.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
             self.conn.execute("DELETE FROM projects WHERE id=?", (pid,))
             self.audit("Project deleted", "project", pid, p.get("name") or "", commit=False)
+        self._park_files(files)
 
+    @_one_change
     def refresh_project_closing(self, pid, commit=True):
         """Project closing date follows the latest Cabinet decision that states an approved end date."""
         r = self._one("SELECT ref_no, approved_until FROM cabinet WHERE project_id=? AND approved_until IS NOT NULL "
@@ -538,8 +581,23 @@ class Database:
                 self.audit("Project closing date", "project", pid,
                            f"{logic.fmt_date(p.get('closing_date')) or '–'} → {logic.fmt_date(r['approved_until'])} "
                            f"(Cabinet decision {r['ref_no'] or ''})", commit=False)
-        if commit:
-            self.conn.commit()
+
+    def _closing_after(self, old: dict):
+        """After Cabinet decision `old` was deleted, moved to another project or lost its 'approved until' date: the
+        project it set the closing date of follows its other decisions. When there are none the date stays, marked
+        to be checked."""
+        pid, name = old.get("project_id"), f"Cabinet decision {old.get('ref_no') or ''}".strip()
+        p = self.get_project(pid) if pid and old.get("approved_until") else None
+        if not p or p.get("closing_source") != name or p.get("closing_date") != old["approved_until"]:
+            return
+        if self._one("SELECT id FROM cabinet WHERE project_id=? AND approved_until IS NOT NULL", (pid,)):
+            self.refresh_project_closing(pid, commit=False)
+            return
+        note = f"Please check – {name} no longer applies"
+        self.conn.execute("UPDATE projects SET closing_source=?, updated_at=?, updated_by=? WHERE id=?",
+                          (note, _now(), self.user, pid))
+        self.audit("Project closing date", "project", pid,
+                   f"{logic.fmt_date(p.get('closing_date'))}: {note}", commit=False)
 
     # ------------------------------------------------------------------ cabinet decisions
     def list_cabinet(self, project_id=None) -> list[dict]:
@@ -556,7 +614,7 @@ class Database:
         if not d.get("ref_no") and not d.get("decision_date"):
             raise ValueError("Enter the Cabinet decision number or date.")
         cid = data.get("id")
-        with self.conn:
+        with self.change():
             if cid:
                 old = self.get_cabinet(cid) or {}
                 changes = _diff(old, d, CABINET_FIELDS)
@@ -574,17 +632,22 @@ class Database:
                 self.notify("library", f"New Cabinet decision {d.get('ref_no') or ''}".strip(),
                             f"{self._project_names().get(d.get('project_id'), 'General')} · {d.get('subject') or ''}",
                             project_id=d.get("project_id"), link_type="cabinet", link_id=cid, commit=False)
-            if d.get("project_id"):
-                self.refresh_project_closing(d["project_id"], commit=False)
+            now = self.get_cabinet(cid) or {}
+            if now.get("project_id"):
+                self.refresh_project_closing(now["project_id"], commit=False)
+            if data.get("id") and (now.get("project_id") != old.get("project_id") or not now.get("approved_until")):
+                self._closing_after(old)
         return cid
 
     def delete_cabinet(self, cid):
         self.require("delete")
         c = self.get_cabinet(cid) or {}
-        with self.conn:
+        with self.change():
             self.conn.execute("DELETE FROM cabinet WHERE id=?", (cid,))
-            self._delete_docs("cabinet", cid)
+            files = self._delete_docs("cabinet", cid)
             self.audit("Cabinet decision deleted", "cabinet", cid, c.get("ref_no") or "", commit=False)
+            self._closing_after(c)
+        self._park_files(files)
 
     # ------------------------------------------------------------------ approved cadre
     def list_cadre(self, project_id=None) -> list[dict]:
@@ -599,7 +662,7 @@ class Database:
             raise ValueError("Enter the designation.")
         d["approved"] = int(logic.to_num(d.get("approved")) or 0)
         cid = data.get("id")
-        with self.conn:
+        with self.change():
             if cid:
                 sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
                 self.conn.execute(f"UPDATE cadre SET {sets} WHERE id=?", [*d.values(), _now(), self.user, cid])
@@ -614,7 +677,7 @@ class Database:
 
     def delete_cadre(self, cid):
         self.require("edit_projects")
-        with self.conn:
+        with self.change():
             self.conn.execute("DELETE FROM cadre WHERE id=?", (cid,))
             self.audit("Cadre deleted", "cadre", cid, "", commit=False)
 
@@ -633,7 +696,7 @@ class Database:
         if isinstance(data.get("project_ids"), (list, tuple, set)):
             d["project_ids"] = ",".join(str(int(x)) for x in data["project_ids"]) or None
         cid = data.get("id")
-        with self.conn:
+        with self.change():
             if cid:
                 old = self.get_circular(cid) or {}
                 changes = _diff(old, d, CIRCULAR_FIELDS)
@@ -656,10 +719,11 @@ class Database:
     def delete_circular(self, cid):
         self.require("delete")
         c = self.get_circular(cid) or {}
-        with self.conn:
+        with self.change():
             self.conn.execute("DELETE FROM circulars WHERE id=?", (cid,))
-            self._delete_docs("circular", cid)
+            files = self._delete_docs("circular", cid)
             self.audit("Circular deleted", "circular", cid, c.get("number") or "", commit=False)
+        self._park_files(files)
 
     # ------------------------------------------------------------------ employees
     def list_employees(self, include_deleted=False) -> list[dict]:
@@ -675,9 +739,9 @@ class Database:
             if r:
                 return r
         if nic:
-            norm = logic.nic_info(nic)["normalized"] or str(nic).upper()
+            norm = logic.nic_key(nic) or str(nic).upper()       # the old and the new number of a person are the same
             for r in self._rows("SELECT * FROM employees WHERE nic IS NOT NULL AND deleted=0"):
-                if (logic.nic_info(r["nic"])["normalized"] or str(r["nic"]).upper()) == norm:
+                if (logic.nic_key(r["nic"]) or str(r["nic"]).upper()) == norm:
                     return r
         if name:
             rows = self._rows("SELECT * FROM employees WHERE lower(name)=lower(?) AND deleted=0", (name.strip(),))
@@ -687,6 +751,7 @@ class Database:
                 return rows[0]
         return None
 
+    @_one_change
     def save_employee(self, data: dict, expected_updated_at: str | None = None, action=None, commit=True) -> int:
         """Insert (no id) or update. Returns the id. Only keys present in `data` are changed."""
         self.require("edit_staff")
@@ -704,6 +769,8 @@ class Database:
             changes = _diff(old, d, EMP_FIELDS, self._project_names())
             if not changes:
                 return eid
+            if d.get("emp_no") and str(d["emp_no"]) != str(old.get("emp_no") or ""):
+                self._emp_no_free(d["emp_no"], eid)
             sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
             self.conn.execute(f"UPDATE employees SET {sets} WHERE id=?", [*d.values(), _now(), self.user, eid])
             self.audit(action or "Employee updated", "employee", eid, "\n".join(changes), commit=False)
@@ -711,8 +778,8 @@ class Database:
             if not d.get("name"):
                 raise ValueError("Enter the employee's name.")
             d.setdefault("status", "Active")
-            if d.get("emp_no") and self._one("SELECT id FROM employees WHERE emp_no=? AND deleted=0", (d["emp_no"],)):
-                raise ValueError(f"Employee No. {d['emp_no']} already exists.")
+            if d.get("emp_no"):
+                self._emp_no_free(d["emp_no"])
             cols = list(d) + ["created_at", "updated_at", "updated_by"]
             cur = self.conn.execute(f"INSERT INTO employees ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                                     [*d.values(), _now(), _now(), self.user])
@@ -724,9 +791,12 @@ class Database:
                             f"{d.get('designation') or ''} · {self._project_names().get(d.get('project_id'), '')}"
                             f" · added by {self.user}", min_level=2, project_id=d.get("project_id"),
                             link_type="employee", link_id=eid, commit=False)
-        if commit:
-            self.conn.commit()
         return eid
+
+    def _emp_no_free(self, emp_no, eid=0):
+        other = self._one("SELECT name FROM employees WHERE emp_no=? AND deleted=0 AND id<>?", (str(emp_no), eid))
+        if other:
+            raise ValueError(f"Employee No. {emp_no} already exists ({other['name']}).")
 
     def _project_names(self) -> dict:
         return {r[0]: r[1] for r in self.conn.execute("SELECT id, name FROM projects")}
@@ -735,7 +805,8 @@ class Database:
         """Soft delete – the record and its history stay in the file for audit."""
         self.require("delete")
         e = self.get_employee(eid) or {}
-        with self.conn:
+        with self.change():
+            self.close_open_extension(eid, "The staff record was deleted")
             self.conn.execute("UPDATE employees SET deleted=1, updated_at=?, updated_by=? WHERE id=?", (_now(), self.user, eid))
             self.audit("Employee deleted", "employee", eid, f"{e.get('emp_no') or ''} {e.get('name') or ''}", commit=False)
 
@@ -793,6 +864,7 @@ class Database:
             return self._rows("SELECT * FROM contracts WHERE employee_id=? ORDER BY start_date, id", (employee_id,))
         return self._rows("SELECT * FROM contracts ORDER BY employee_id, start_date")
 
+    @_one_change
     def add_contract(self, data: dict, update_employee=True, commit=True) -> int:
         self.require("edit_staff")
         f = ["employee_id", "kind", "start_date", "end_date", "salary", "salary_scale", "letter_no", "letter_date",
@@ -803,6 +875,7 @@ class Database:
         if d["start_date"] and d["end_date"] and d["end_date"] < d["start_date"]:
             raise ValueError("The end date is before the start date.")
         cid = data.get("id")
+        before = (self._one("SELECT end_date FROM contracts WHERE id=?", (cid,)) or {}).get("end_date") if cid else None
         if cid:
             sets = ", ".join(f"{k}=?" for k in d if k != "employee_id")
             self.conn.execute(f"UPDATE contracts SET {sets} WHERE id=?", [v for k, v in d.items() if k != "employee_id"] + [cid])
@@ -819,17 +892,18 @@ class Database:
             latest = self.conn.execute("SELECT MAX(end_date) FROM contracts WHERE employee_id=?",
                                        (d["employee_id"],)).fetchone()[0]
             emp = self.get_employee(d["employee_id"]) or {}
-            if latest and latest != emp.get("contract_end"):
+            now = emp.get("contract_end")
+            # an earlier contract added to the history does not shorten the present one; only a correction of the
+            # very record the present end date came from moves it back
+            if latest and (not now or latest > now or (before == now and latest != now)):
                 self.save_employee({"id": d["employee_id"], "contract_end": latest}, action="Contract end updated",
                                    commit=False)
-        if commit:
-            self.conn.commit()
         return cid
 
     def delete_contract(self, cid):
         self.require("delete")
         c = self._one("SELECT * FROM contracts WHERE id=?", (cid,)) or {}
-        with self.conn:
+        with self.change():
             self.conn.execute("DELETE FROM contracts WHERE id=?", (cid,))
             self.audit("Contract record deleted", "employee", c.get("employee_id"),
                        f"{c.get('kind')}: {logic.fmt_date(c.get('start_date'))} – {logic.fmt_date(c.get('end_date'))}",
@@ -850,6 +924,20 @@ class Database:
             args.append(exclude_id)
         return self._one(q + " LIMIT 1", args)
 
+    def close_open_extension(self, employee_id, reason: str) -> list[str]:
+        """Cancels the open request of a staff member who has left or whose record is deleted (nobody could decide on
+        it any more). Returns the reference numbers."""
+        self.require("edit_staff")
+        done = []
+        with self.change():
+            while x := self.open_extension_for(employee_id):
+                self.conn.execute("UPDATE extensions SET status='Cancelled', updated_at=?, updated_by=? WHERE id=?",
+                                  (_now(), self.user, x["id"]))
+                self._ext_log(x["id"], "Cancelled", x["status"], "Cancelled", reason)
+                self.audit("Extension cancelled", "employee", employee_id, f"{x['ref_no']}: {reason}", commit=False)
+                done.append(x["ref_no"])
+        return done
+
     def ext_actions(self, xid) -> list[dict]:
         return self._rows("SELECT * FROM ext_actions WHERE extension_id=? ORDER BY id", (xid,))
 
@@ -857,6 +945,7 @@ class Database:
         refs = [r[0] for r in self.conn.execute("SELECT DISTINCT batch_ref FROM extensions WHERE batch_ref IS NOT NULL")]
         return logic.next_ref("BATCH", refs, date.today().year)
 
+    @_one_change
     def create_extension(self, data: dict, commit=True) -> int:
         self.require("ext_create")
         emp = self.get_employee(data["employee_id"])
@@ -876,8 +965,6 @@ class Database:
                       f"{logic.fmt_date(d.get('start_date'))} – {logic.fmt_date(d.get('end_date'))}")
         self.audit("Extension prepared", "employee", emp["id"],
                    f"{ref}: {logic.fmt_date(d.get('start_date'))} – {logic.fmt_date(d.get('end_date'))}", commit=False)
-        if commit:
-            self.conn.commit()
         return xid
 
     def update_extension(self, xid, data: dict, expected_updated_at=None) -> list[str]:
@@ -894,7 +981,7 @@ class Database:
             d["salary"] = logic.to_num(d["salary"])
         changes = _diff(old, d, EXT_EDIT_FIELDS)
         if changes:
-            with self.conn:
+            with self.change():
                 sets = ", ".join(f"{k}=?" for k in d) + ", updated_at=?, updated_by=?"
                 self.conn.execute(f"UPDATE extensions SET {sets} WHERE id=?", [*d.values(), _now(), self.user, xid])
                 self._ext_log(xid, "Edited", old["status"], old["status"], "\n".join(changes))
@@ -913,7 +1000,7 @@ class Database:
         title = " ".join(t for t in (x["ref_no"], "request letter", x.get("request_ref") or "") if t)
         did = self.add_document("employee", x["employee_id"], src, "Extension request letter", title)
         try:
-            with self.conn:
+            with self.change():
                 self.conn.execute("UPDATE extensions SET request_doc_id=?, updated_at=?, updated_by=? WHERE id=?",
                                   (did, _now(), self.user, xid))
                 self._ext_log(xid, "Request letter attached", x["status"], x["status"], os.path.basename(src))
@@ -933,6 +1020,7 @@ class Database:
         self.conn.execute("INSERT INTO ext_actions (extension_id, ts, user, level, action, from_status, to_status, remarks) "
                           "VALUES (?,?,?,?,?,?,?,?)", (xid, _now(), self.user, self.level, action, frm, to, remarks or ""))
 
+    @_one_change
     def act_extension(self, xid, action: str, remarks: str = "", extra: dict | None = None,
                       expected_updated_at=None, commit=True) -> dict:
         """Moves a request along the workflow. Enforces authority level, allowed transitions and
@@ -957,11 +1045,15 @@ class Database:
             raise ValueError("Please give the reason in the remarks.")
         extra = extra or {}
         now = _now()
+        emp = self.get_employee(ext["employee_id"]) or {"deleted": 1}
+        if action in ("submit", "recommend", "approve") and (emp["deleted"] or (emp["status"] or "Active") != "Active"):
+            why = "was deleted" if emp["deleted"] else f"has the status '{emp['status']}'"
+            raise ValueError(f"The staff record of {emp.get('name') or 'this request'} {why}: a contract can be extended "
+                             "only for active staff. Cancel the request, or correct the staff record first.")
         sets = {"status": to, "updated_at": now, "updated_by": self.user}
         if action == "submit":
             if not ext.get("start_date") or not ext.get("end_date"):
                 raise ValueError("Enter the extension period first.")
-            emp = self.get_employee(ext["employee_id"]) or {}
             sets.update(submitted_by=self.user, submitted_at=now, current_end=emp.get("contract_end"))
             if to == "Recommended":       # a Project Director's own request is their recommendation
                 sets.update(status=to, recommended_by=self.user, recommended_at=now)
@@ -978,34 +1070,27 @@ class Database:
             if not (extra.get("letter_no") or "").strip():
                 raise ValueError("Enter the letter number.")
             sets.update(letter_no=extra["letter_no"].strip(), letter_date=logic.iso(extra.get("letter_date")) or date.today().isoformat())
-        try:
-            self.conn.execute(f"UPDATE extensions SET {', '.join(f'{k}=?' for k in sets)} WHERE id=?", [*sets.values(), xid])
-            detail = remarks or ""
-            if action == "approve":
-                detail = (f"Approved until {logic.fmt_date(sets['approved_end'])}" +
-                          (f" (requested {logic.fmt_date(ext['end_date'])})" if sets["approved_end"] != ext["end_date"] else "")
-                          + (f"\n{remarks}" if remarks else ""))
-                cab = self.get_cabinet(ext.get("cabinet_id"))
-                self.add_contract({"employee_id": ext["employee_id"], "kind": "Extension",
-                                   "start_date": ext["start_date"], "end_date": sets["approved_end"],
-                                   "salary": ext.get("salary"), "salary_scale": ext.get("salary_scale"),
-                                   "approval_ref": f"{ext['ref_no']} approved by {self.user} on {now[:10]}"
-                                                   + (f"; Cabinet {cab['ref_no']}" if cab and cab.get("ref_no") else ""),
-                                   "extension_id": xid}, commit=False)
-            elif action == "letter":
-                detail = f"Letter {sets['letter_no']} dated {logic.fmt_date(sets['letter_date'])}" + (f"\n{remarks}" if remarks else "")
-                self.conn.execute("UPDATE contracts SET letter_no=?, letter_date=? WHERE extension_id=?",
-                                  (sets["letter_no"], sets["letter_date"], xid))
-            self._ext_log(xid, past, ext["status"], to, detail)
-            self.audit(f"Extension {past.lower()}", "employee", ext["employee_id"],
-                       f"{ext['ref_no']}: {detail}".strip(), commit=False)
-            self._notify_ext(ext, action, sets, remarks, rules)
-            if commit:
-                self.conn.commit()
-        except Exception:
-            if commit:
-                self.conn.rollback()
-            raise
+        self.conn.execute(f"UPDATE extensions SET {', '.join(f'{k}=?' for k in sets)} WHERE id=?", [*sets.values(), xid])
+        detail = remarks or ""
+        if action == "approve":
+            detail = (f"Approved until {logic.fmt_date(sets['approved_end'])}" +
+                      (f" (requested {logic.fmt_date(ext['end_date'])})" if sets["approved_end"] != ext["end_date"] else "")
+                      + (f"\n{remarks}" if remarks else ""))
+            cab = self.get_cabinet(ext.get("cabinet_id"))
+            self.add_contract({"employee_id": ext["employee_id"], "kind": "Extension",
+                               "start_date": ext["start_date"], "end_date": sets["approved_end"],
+                               "salary": ext.get("salary"), "salary_scale": ext.get("salary_scale"),
+                               "approval_ref": f"{ext['ref_no']} approved by {self.user} on {now[:10]}"
+                                               + (f"; Cabinet {cab['ref_no']}" if cab and cab.get("ref_no") else ""),
+                               "extension_id": xid}, commit=False)
+        elif action == "letter":
+            detail = f"Letter {sets['letter_no']} dated {logic.fmt_date(sets['letter_date'])}" + (f"\n{remarks}" if remarks else "")
+            self.conn.execute("UPDATE contracts SET letter_no=?, letter_date=? WHERE extension_id=?",
+                              (sets["letter_no"], sets["letter_date"], xid))
+        self._ext_log(xid, past, ext["status"], to, detail)
+        self.audit(f"Extension {past.lower()}", "employee", ext["employee_id"],
+                   f"{ext['ref_no']}: {detail}".strip(), commit=False)
+        self._notify_ext(ext, action, sets, remarks, rules)
         return self.get_extension(xid)
 
     def _notify_ext(self, ext, action, sets, remarks, rules):
@@ -1049,6 +1134,16 @@ class Database:
 
     def add_document(self, owner_type, owner_id, src: str, doc_type=None, title=None) -> int:
         self.require("documents")
+        f = self._store_file(owner_type, owner_id, src)
+        try:
+            with self.change():
+                return self._add_doc_row(owner_type, owner_id, f, doc_type, title)
+        except BaseException:
+            self._drop_file(f)                 # not recorded: do not leave a stray copy
+            raise
+
+    def _store_file(self, owner_type, owner_id, src: str) -> dict:
+        """Copies a file into the documents folder, under a name not used there yet."""
         if not os.path.isfile(src):
             raise ValueError(f"File not found: {src}")
         folder = os.path.join(self.documents_dir, owner_type, str(owner_id))
@@ -1056,31 +1151,52 @@ class Database:
         base = os.path.basename(src)
         name, ext = os.path.splitext(base)
         target, i = base, 2
-        while os.path.exists(os.path.join(folder, target)):
-            target = f"{name} ({i}){ext}"
-            i += 1
-        h = hashlib.sha256()
-        with open(src, "rb") as fi, open(os.path.join(folder, target) + ".part", "wb") as fo:
-            for chunk in iter(lambda: fi.read(1 << 20), b""):
-                h.update(chunk)
-                fo.write(chunk)
-        os.replace(os.path.join(folder, target) + ".part", os.path.join(folder, target))
-        stored = f"{owner_type}/{owner_id}/{target}"
+        while True:
+            path = os.path.join(folder, target)
+            try:
+                open(path, "xb").close()       # the name is taken at once, also when two PCs add the same name
+                break
+            except FileExistsError:
+                target = f"{name} ({i}){ext}"
+                i += 1
+        h, size = hashlib.sha256(), 0
+        f = {"name": name, "filename": target, "stored": f"{owner_type}/{owner_id}/{target}"}
+        try:
+            with open(src, "rb") as fi, open(path + ".part", "wb") as fo:
+                for chunk in iter(lambda: fi.read(1 << 20), b""):
+                    h.update(chunk)
+                    fo.write(chunk)
+                    size += len(chunk)
+            os.replace(path + ".part", path)
+        except BaseException:
+            self._drop_file(f)
+            raise
+        return {**f, "size": size, "sha256": h.hexdigest()}
+
+    def _drop_file(self, f: dict):
+        path = os.path.join(self.documents_dir, f["stored"])
+        for p in (path, path + ".part"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+    def _add_doc_row(self, owner_type, owner_id, f: dict, doc_type, title) -> int:
         cur = self.conn.execute(
             "INSERT INTO documents (owner_type, owner_id, doc_type, title, filename, stored, size, sha256, added_at, added_by) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?)", (owner_type, owner_id, doc_type, title or name, target, stored,
-                                             os.path.getsize(src), h.hexdigest(), _now(), self.user))
-        did = cur.lastrowid
-        self.audit("Document added", owner_type, owner_id, f"{doc_type or ''}: {target}", commit=False)
-        self.conn.commit()
-        return did
+            "VALUES (?,?,?,?,?,?,?,?,?,?)", (owner_type, owner_id, doc_type, title or f["name"], f["filename"], f["stored"],
+                                             f["size"], f["sha256"], _now(), self.user))
+        self.audit("Document added", owner_type, owner_id, f"{doc_type or ''}: {f['filename']}", commit=False)
+        return cur.lastrowid
 
+    @_one_change
     def update_document(self, did, doc_type=None, title=None):
         self.require("documents")
         r = self._one("SELECT * FROM documents WHERE id=?", (did,))
         if r:
             self.conn.execute("UPDATE documents SET doc_type=?, title=? WHERE id=?", (doc_type, title, did))
-            self.audit("Document renamed", r["owner_type"], r["owner_id"], f"{r['filename']}: {doc_type} / {title}")
+            self.audit("Document renamed", r["owner_type"], r["owner_id"], f"{r['filename']}: {doc_type} / {title}",
+                       commit=False)
 
     def delete_document(self, did):
         """Removes the document from the record. The file is moved to a '_removed' folder, not erased."""
@@ -1088,32 +1204,41 @@ class Database:
         r = self._one("SELECT * FROM documents WHERE id=?", (did,))
         if not r:
             return
-        with self.conn:
+        with self.change():
             self.conn.execute("DELETE FROM documents WHERE id=?", (did,))
-            self._park_file(r)
             self.audit("Document removed", r["owner_type"], r["owner_id"], r["filename"], commit=False)
+        self._park_file(r)                     # only once the removal is saved
+
+    def _park_files(self, rows):
+        for r in rows:
+            self._park_file(r)
 
     def _park_file(self, r):
         src = os.path.join(self.documents_dir, r["stored"])
         if os.path.exists(src):
             dest_dir = os.path.join(self.documents_dir, "_removed")
             os.makedirs(dest_dir, exist_ok=True)
+            dest, i = os.path.join(dest_dir, f"{datetime.now():%Y%m%d-%H%M%S} {r['filename']}"), 2
+            while os.path.exists(dest):        # files of the same name removed in the same second
+                dest = os.path.join(dest_dir, f"{datetime.now():%Y%m%d-%H%M%S} ({i}) {r['filename']}")
+                i += 1
             try:
-                shutil.move(src, os.path.join(dest_dir, f"{datetime.now():%Y%m%d-%H%M%S} {r['filename']}"))
+                shutil.move(src, dest)
             except OSError:
-                pass
+                LOG.warning("A removed document could not be moved to the '_removed' folder: %s", r["stored"])
 
-    def _delete_docs(self, owner_type, owner_id):
-        for r in self._rows("SELECT * FROM documents WHERE owner_type=? AND owner_id=?", (owner_type, owner_id)):
-            self._park_file(r)
+    def _delete_docs(self, owner_type, owner_id) -> list[dict]:
+        """Removes the documents of a record. Returns them, to move the files (_park_files) once this is saved."""
+        rows = self._rows("SELECT * FROM documents WHERE owner_type=? AND owner_id=?", (owner_type, owner_id))
         self.conn.execute("DELETE FROM documents WHERE owner_type=? AND owner_id=?", (owner_type, owner_id))
+        return rows
 
     # ------------------------------------------------------------------ backup / restore
     def backup_to(self, dest: str):
-        bk = sqlite3.connect(dest)
-        with bk:
-            self.conn.backup(bk)
-        bk.close()
+        """A checked copy of the database as `dest` (an existing file is replaced only by a complete copy)."""
+        if os.path.exists(dest) and os.path.samefile(dest, self.path):
+            raise ValueError("This is the database in use. Choose another name or folder for the backup.")
+        backup.copy_db(self.path, dest)
         self.audit("Backup saved", "database", None, dest)
 
     @property
@@ -1144,6 +1269,8 @@ class Database:
     def restore_from(self, src: str) -> str:
         """Replaces the data with a backup file. The present data is saved first as a safety copy."""
         self.require("settings")
+        if os.path.samefile(src, self.path):
+            raise ValueError("This is the database in use. Choose one of the backups.")
         self.check_file(src)
         self.conn.commit()
         name = f"Before restore {datetime.now():%Y-%m-%d %H%M%S}.db"
@@ -1155,14 +1282,15 @@ class Database:
             shutil.copy2(self.path, safety)
         src_conn = sqlite3.connect(src)
         try:
-            with self.conn:
-                src_conn.backup(self.conn)
+            src_conn.backup(self.conn)
         finally:
             src_conn.close()
+        self._prepare()                        # a backup made by an older version of the program
         self.audit("Restored from backup", "database", None, f"{src} (previous data saved as {safety})")
         return safety
 
     # ------------------------------------------------------------------ notifications
+    @_one_change
     def notify(self, kind, title, body="", target_user=None, min_level=1, project_id=None, link_type=None,
                link_id=None, dedup=None, commit=True, link_ids=None) -> bool:
         """Adds a notification. `dedup` makes condition alerts appear once only, even when several PCs
@@ -1172,8 +1300,6 @@ class Database:
             "link_id, link_ids, dedup, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (_now(), kind, title, body, target_user, min_level, project_id, link_type, link_id,
              ",".join(str(i) for i in link_ids) if link_ids else None, dedup, self.user))
-        if commit:
-            self.conn.commit()
         return cur.rowcount > 0
 
     def notifications_for(self, username, level, scope: set, limit=300, days=120) -> list[dict]:
@@ -1200,11 +1326,11 @@ class Database:
         self.conn.executemany("INSERT OR IGNORE INTO alert_keys (dedup, ts) VALUES (?,?)", [(k, _now()) for k in new])
         return set(new)
 
+    @_one_change
     def mark_read(self, ids, username):
         now = _now()
         self.conn.executemany("INSERT OR IGNORE INTO notif_reads (notification_id, username, read_at) VALUES (?,?,?)",
                               [(i, username, now) for i in ids])
-        self.conn.commit()
 
     # ------------------------------------------------------------------ letter templates and register
     @property
@@ -1228,7 +1354,7 @@ class Database:
             filename = os.path.basename(src)
             stored = f"{datetime.now():%Y%m%d-%H%M%S} {filename}"
             shutil.copy2(src, os.path.join(self.templates_dir, stored))
-        with self.conn:
+        with self.change():
             if tid:
                 self.conn.execute("UPDATE templates SET letter_type=?, name=?, active=?, notes=?, updated_at=?, updated_by=? "
                                   "WHERE id=?", (data.get("letter_type"), data.get("name"), 1 if data.get("active", 1) else 0,
@@ -1250,7 +1376,7 @@ class Database:
     def delete_template(self, tid):
         self.require("letter_formats")
         r = self._one("SELECT * FROM templates WHERE id=?", (tid,))
-        with self.conn:
+        with self.change():
             self.conn.execute("DELETE FROM templates WHERE id=?", (tid,))
             self.audit("Letter format removed", "template", tid, (r or {}).get("name") or "", commit=False)
 
@@ -1274,7 +1400,7 @@ class Database:
         self.require("letter_formats")
         if not changes:
             return self.letter_wording()
-        with self.conn:
+        with self.change():
             # a write first, so that no one else can save between reading the wording and saving it
             self.conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('letter_wording', '{}')")
             current = self.letter_wording()
@@ -1307,24 +1433,36 @@ class Database:
             return []
         return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
 
-    def add_letter(self, data: dict, file_path: str | None = None, commit=True) -> int:
+    def letter_no_used(self, no) -> bool:
+        no = str(no or "").strip().lower()
+        return bool(no) and any((r[0] or "").strip().lower() == no
+                                for r in self.conn.execute("SELECT letter_no FROM letters"))
+
+    def add_letter(self, data: dict, file_path: str | None = None, new_no=False) -> int:
+        """Records an issued letter and keeps its file in the staff member's documents – both or neither. With
+        `new_no` a number that is in the register already (taken on another PC a moment ago) raises ConflictError."""
         self.require("ext_letter")
-        doc_id = None
-        if file_path and data.get("employee_id"):
-            doc_id = self.add_document("employee", data["employee_id"], file_path, data.get("letter_type"),
-                                       f"{data.get('letter_no') or ''} {data.get('subject') or ''}".strip())
-        cur = self.conn.execute(
-            "INSERT INTO letters (letter_no, letter_date, letter_type, template, employee_id, extension_id, subject, fields, "
-            "document_id, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (data.get("letter_no"), logic.iso(data.get("letter_date")), data.get("letter_type"), data.get("template"),
-             data.get("employee_id"), data.get("extension_id"), data.get("subject"),
-             json.dumps(data.get("fields") or {}, ensure_ascii=False, default=str), doc_id, self.user, _now()))
-        lid = cur.lastrowid
-        self.audit("Letter issued", "employee", data.get("employee_id"),
-                   f"{data.get('letter_type')}: {data.get('letter_no') or ''}", commit=False)
-        if commit:
-            self.conn.commit()
-        return lid
+        eid = data.get("employee_id")
+        f = self._store_file("employee", eid, file_path) if file_path and eid else None
+        try:
+            with self.change():
+                if new_no and self.letter_no_used(data.get("letter_no")):
+                    raise ConflictError(f"Letter No. {data['letter_no']} was used for another letter a moment ago.")
+                doc_id = self._add_doc_row("employee", eid, f, data.get("letter_type"),
+                                           f"{data.get('letter_no') or ''} {data.get('subject') or ''}".strip()) if f else None
+                cur = self.conn.execute(
+                    "INSERT INTO letters (letter_no, letter_date, letter_type, template, employee_id, extension_id, subject, "
+                    "fields, document_id, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (data.get("letter_no"), logic.iso(data.get("letter_date")), data.get("letter_type"),
+                     data.get("template"), eid, data.get("extension_id"), data.get("subject"),
+                     json.dumps(data.get("fields") or {}, ensure_ascii=False, default=str), doc_id, self.user, _now()))
+                self.audit("Letter issued", "employee", eid, f"{data.get('letter_type')}: {data.get('letter_no') or ''}",
+                           commit=False)
+                return cur.lastrowid
+        except BaseException:
+            if f:
+                self._drop_file(f)
+            raise
 
     def get_letter(self, lid) -> dict | None:
         return self._one("SELECT * FROM letters WHERE id=?", (lid,))
@@ -1347,7 +1485,7 @@ class Database:
         if not self.can_delete_letter(r):
             raise AccessError("Only the officer who issued this letter, an AGM or the administrator can delete it.")
         detail = f"{r.get('letter_type') or 'Letter'}: {r.get('letter_no') or ''}" + (f"\n{reason}" if reason else "")
-        with self.conn:
+        with self.change():
             self.conn.execute("DELETE FROM letters WHERE id=?", (lid,))
             doc = self._one("SELECT * FROM documents WHERE id=?", (r["document_id"],)) if r.get("document_id") else None
             if doc:
@@ -1372,10 +1510,10 @@ class Database:
     def save_draft(self, kind: str, key, data: dict, title: str = "") -> bool:
         if self.conn.in_transaction:      # never commit someone else's half-done change: try again later
             return False
-        self.conn.execute("INSERT OR REPLACE INTO drafts (username, kind, key, title, data, saved_at) "
-                          "VALUES (?,?,?,?,?,?)", ((self.user or "").lower(), kind, str(key), title,
-                                                   json.dumps(data, ensure_ascii=False, default=str), _now()))
-        self.conn.commit()
+        with self.change():
+            self.conn.execute("INSERT OR REPLACE INTO drafts (username, kind, key, title, data, saved_at) "
+                              "VALUES (?,?,?,?,?,?)", ((self.user or "").lower(), kind, str(key), title,
+                                                       json.dumps(data, ensure_ascii=False, default=str), _now()))
         return True
 
     def get_draft(self, kind: str, key) -> dict | None:
@@ -1399,9 +1537,9 @@ class Database:
     def delete_draft(self, kind: str, key):
         if self.conn.in_transaction:
             return
-        self.conn.execute("DELETE FROM drafts WHERE username=? AND kind=? AND key=?",
-                          ((self.user or "").lower(), kind, str(key)))
-        self.conn.commit()
+        with self.change():
+            self.conn.execute("DELETE FROM drafts WHERE username=? AND kind=? AND key=?",
+                              ((self.user or "").lower(), kind, str(key)))
 
     # ------------------------------------------------------------------ counts
     def counts(self) -> dict:
