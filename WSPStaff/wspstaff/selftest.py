@@ -7,11 +7,42 @@ from __future__ import annotations
 import faulthandler
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import traceback
 
 TIME_LIMIT = 300  # seconds; a hang is reported with a stack dump instead of blocking the build for ever
+
+
+def run_pdf_part(folder: str) -> int:
+    """Makes a PDF of every letter in the folder with the program's own PDF maker. A program of its own, because the
+    off-screen mode of the self-test does not see the fonts of Windows. It opens no window. The result is written
+    to pdf.txt in the folder."""
+    os.environ["WSPSTAFF_SETTINGS"] = "WSPStaffSelfTest"
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication(sys.argv[:1])
+        from . import docx_pdf
+        font = docx_pdf.sinhala_font()
+        if not font:
+            raise AssertionError("no Sinhala font on this PC")
+        n = 0
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(".docx"):
+                made = os.path.join(folder, name[:-5] + ".pdf")
+                docx_pdf.render(os.path.join(folder, name), made)
+                with open(made, "rb") as f:
+                    if f.read(5) != b"%PDF-":
+                        raise AssertionError(f"{name}: the PDF is not a PDF")
+                n += 1
+        del app
+        text, code = f"OK {n} {font}", 0
+    except Exception:  # noqa: BLE001
+        text, code = traceback.format_exc(), 1
+    with open(os.path.join(folder, "pdf.txt"), "w", encoding="utf-8") as f:
+        f.write(text)
+    return code
 
 
 def run_selftest(report: str | None = None) -> int:
@@ -171,20 +202,23 @@ def run_selftest(report: str | None = None) -> int:
         db.save_letter_wording({"rel.reference": None})
 
     def letters_as_pdf():
-        from . import docx_pdf, letters, pccheck, pdf
+        from . import letters, pccheck, pdf
         if sys.platform == "win32":
             import importlib
             importlib.import_module("comtypes.client")  # Word is driven through it: it must be in the program
-            assert docx_pdf.sinhala_font(), "no Sinhala font on this PC"
-        # every letter is made into a PDF by the program itself, without Word
+        # every letter, and the check page, is made into a PDF by the program itself, without Word
+        folder = os.path.join(tmp, "pdf")
+        os.makedirs(folder, exist_ok=True)
         for t in letters.LETTER_TYPES:
-            out = os.path.join(tmp, f"out {t}.docx")
-            if not os.path.exists(out):
-                out = letters.fill(letters.builtin_template(t, tmp), out, {})
-            made = pdf.to_pdf(out, os.path.join(tmp, "letter.pdf"), "builtin")
-            with open(made, "rb") as f:
-                assert f.read(5) == b"%PDF-", f"the PDF of the {t} is not a PDF"
-        docx_pdf.render(pccheck.check_page(tmp), os.path.join(tmp, "check.pdf"))
+            out = letters.fill(letters.builtin_template(t, tmp), os.path.join(folder, f"{t}.docx"), {})
+        pccheck.check_page(folder)
+        env = {k: v for k, v in os.environ.items() if sys.platform != "win32" or k != "QT_QPA_PLATFORM"}
+        main_py = [] if getattr(sys, "frozen", False) else [
+            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.py")]
+        subprocess.run([sys.executable, *main_py, "--selftest-pdf", folder], env=env, timeout=120, check=False)
+        with open(os.path.join(folder, "pdf.txt"), encoding="utf-8") as f:
+            result = f.read()
+        assert result.startswith(f"OK {len(letters.LETTER_TYPES) + 1} "), result
         pdf.to_pdf(out, os.path.join(tmp, "letter.pdf"))        # and with what this PC uses
 
     def circular_texts():
